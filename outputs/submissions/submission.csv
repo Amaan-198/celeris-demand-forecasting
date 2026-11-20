@@ -1804,82 +1804,82 @@ Date,SKU_ID,Region,Units_Sold_Forecast
 2028-03,BSS-017,India,172
 2028-04,BSS-017,India,170
 2028-05,BSS-017,India,176
-2026-11,BSS-018,North America,52
-2026-12,BSS-018,North America,49
-2027-01,BSS-018,North America,45
-2027-02,BSS-018,North America,49
-2027-03,BSS-018,North America,54
-2027-04,BSS-018,North America,53
-2027-05,BSS-018,North America,55
-2027-06,BSS-018,North America,54
-2027-07,BSS-018,North America,43
-2027-08,BSS-018,North America,57
-2027-09,BSS-018,North America,53
-2027-10,BSS-018,North America,53
-2027-11,BSS-018,North America,52
-2027-12,BSS-018,North America,49
-2028-01,BSS-018,North America,46
-2028-02,BSS-018,North America,49
-2028-03,BSS-018,North America,54
-2028-04,BSS-018,North America,53
-2028-05,BSS-018,North America,55
-2026-11,BSS-018,Latin America,82
-2026-12,BSS-018,Latin America,78
-2027-01,BSS-018,Latin America,72
-2027-02,BSS-018,Latin America,77
-2027-03,BSS-018,Latin America,85
-2027-04,BSS-018,Latin America,84
-2027-05,BSS-018,Latin America,87
-2027-06,BSS-018,Latin America,86
-2027-07,BSS-018,Latin America,83
-2027-08,BSS-018,Latin America,81
-2027-09,BSS-018,Latin America,84
-2027-10,BSS-018,Latin America,84
-2027-11,BSS-018,Latin America,82
-2027-12,BSS-018,Latin America,77
-2028-01,BSS-018,Latin America,73
-2028-02,BSS-018,Latin America,78
-2028-03,BSS-018,Latin America,85
-2028-04,BSS-018,Latin America,84
-2028-05,BSS-018,Latin America,87
-2026-11,BSS-018,Asia Pacific,94
-2026-12,BSS-018,Asia Pacific,89
+2026-11,BSS-018,North America,50
+2026-12,BSS-018,North America,48
+2027-01,BSS-018,North America,44
+2027-02,BSS-018,North America,48
+2027-03,BSS-018,North America,53
+2027-04,BSS-018,North America,52
+2027-05,BSS-018,North America,54
+2027-06,BSS-018,North America,53
+2027-07,BSS-018,North America,42
+2027-08,BSS-018,North America,55
+2027-09,BSS-018,North America,52
+2027-10,BSS-018,North America,52
+2027-11,BSS-018,North America,50
+2027-12,BSS-018,North America,47
+2028-01,BSS-018,North America,45
+2028-02,BSS-018,North America,48
+2028-03,BSS-018,North America,53
+2028-04,BSS-018,North America,52
+2028-05,BSS-018,North America,54
+2026-11,BSS-018,Latin America,80
+2026-12,BSS-018,Latin America,76
+2027-01,BSS-018,Latin America,70
+2027-02,BSS-018,Latin America,75
+2027-03,BSS-018,Latin America,83
+2027-04,BSS-018,Latin America,82
+2027-05,BSS-018,Latin America,85
+2027-06,BSS-018,Latin America,84
+2027-07,BSS-018,Latin America,81
+2027-08,BSS-018,Latin America,79
+2027-09,BSS-018,Latin America,82
+2027-10,BSS-018,Latin America,82
+2027-11,BSS-018,Latin America,80
+2027-12,BSS-018,Latin America,75
+2028-01,BSS-018,Latin America,71
+2028-02,BSS-018,Latin America,77
+2028-03,BSS-018,Latin America,83
+2028-04,BSS-018,Latin America,82
+2028-05,BSS-018,Latin America,85
+2026-11,BSS-018,Asia Pacific,92
+2026-12,BSS-018,Asia Pacific,87
 2027-01,BSS-018,Asia Pacific,0
-2027-02,BSS-018,Asia Pacific,91
-2027-03,BSS-018,Asia Pacific,101
-2027-04,BSS-018,Asia Pacific,97
-2027-05,BSS-018,Asia Pacific,100
-2027-06,BSS-018,Asia Pacific,99
-2027-07,BSS-018,Asia Pacific,96
-2027-08,BSS-018,Asia Pacific,93
-2027-09,BSS-018,Asia Pacific,97
-2027-10,BSS-018,Asia Pacific,96
-2027-11,BSS-018,Asia Pacific,94
-2027-12,BSS-018,Asia Pacific,88
+2027-02,BSS-018,Asia Pacific,89
+2027-03,BSS-018,Asia Pacific,99
+2027-04,BSS-018,Asia Pacific,94
+2027-05,BSS-018,Asia Pacific,97
+2027-06,BSS-018,Asia Pacific,96
+2027-07,BSS-018,Asia Pacific,93
+2027-08,BSS-018,Asia Pacific,91
+2027-09,BSS-018,Asia Pacific,94
+2027-10,BSS-018,Asia Pacific,94
+2027-11,BSS-018,Asia Pacific,92
+2027-12,BSS-018,Asia Pacific,86
 2028-01,BSS-018,Asia Pacific,0
-2028-02,BSS-018,Asia Pacific,107
-2028-03,BSS-018,Asia Pacific,99
-2028-04,BSS-018,Asia Pacific,97
-2028-05,BSS-018,Asia Pacific,100
-2026-11,BSS-018,Middle East & Africa,45
+2028-02,BSS-018,Asia Pacific,105
+2028-03,BSS-018,Asia Pacific,97
+2028-04,BSS-018,Asia Pacific,94
+2028-05,BSS-018,Asia Pacific,97
+2026-11,BSS-018,Middle East & Africa,44
 2026-12,BSS-018,Middle East & Africa,0
-2027-01,BSS-018,Middle East & Africa,52
+2027-01,BSS-018,Middle East & Africa,51
 2027-02,BSS-018,Middle East & Africa,33
-2027-03,BSS-018,Middle East & Africa,43
-2027-04,BSS-018,Middle East & Africa,46
-2027-05,BSS-018,Middle East & Africa,48
-2027-06,BSS-018,Middle East & Africa,47
-2027-07,BSS-018,Middle East & Africa,46
-2027-08,BSS-018,Middle East & Africa,44
-2027-09,BSS-018,Middle East & Africa,46
-2027-10,BSS-018,Middle East & Africa,46
-2027-11,BSS-018,Middle East & Africa,45
+2027-03,BSS-018,Middle East & Africa,42
+2027-04,BSS-018,Middle East & Africa,45
+2027-05,BSS-018,Middle East & Africa,46
+2027-06,BSS-018,Middle East & Africa,46
+2027-07,BSS-018,Middle East & Africa,45
+2027-08,BSS-018,Middle East & Africa,43
+2027-09,BSS-018,Middle East & Africa,45
+2027-10,BSS-018,Middle East & Africa,45
+2027-11,BSS-018,Middle East & Africa,44
 2027-12,BSS-018,Middle East & Africa,0
-2028-01,BSS-018,Middle East & Africa,51
+2028-01,BSS-018,Middle East & Africa,50
 2028-02,BSS-018,Middle East & Africa,32
-2028-03,BSS-018,Middle East & Africa,47
-2028-04,BSS-018,Middle East & Africa,46
-2028-05,BSS-018,Middle East & Africa,48
+2028-03,BSS-018,Middle East & Africa,46
+2028-04,BSS-018,Middle East & Africa,45
+2028-05,BSS-018,Middle East & Africa,46
 2026-11,BSS-019,Europe,69
 2026-12,BSS-019,Europe,66
 2027-01,BSS-019,Europe,61

@@ -215,6 +215,10 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
                                               ["Product_Family", "Powertrain_Application"]]])
         launch = meta["Launch_Date"].dropna()
         launch_t = pd.Series(P.month_index(launch.to_numpy()), index=launch.index)
+        # master data can be wrong (e.g. sales before Launch_Date): trust first sale
+        first_sale = hist[hist["y"] > 0].groupby("SKU_ID")["t"].min()
+        launch_t = launch_t.combine(first_sale.reindex(launch_t.index),
+                                    lambda a, b: a if pd.isna(b) else min(a, b)).astype(int)
         eol = meta["EOL_Date"].dropna() if "EOL_Date" in meta else pd.Series(dtype=str)
         eol_t = pd.Series(P.month_index(eol.to_numpy()), index=eol.index) if len(eol) else             pd.Series(dtype=int)
         ramp = fit_ramp(L, attrs, dm, launch_t, t0, p.ramp_months) if p.ramp_months else None

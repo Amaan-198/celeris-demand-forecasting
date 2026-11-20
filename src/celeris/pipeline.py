@@ -8,6 +8,7 @@ import time
 import numpy as np
 import pandas as pd
 
+from . import anomalies as AN
 from . import backtest as B
 from . import baselines as BL
 from . import clean as cl
@@ -78,6 +79,24 @@ def _metrics(res: pd.DataFrame, col: str) -> dict:
                             "bias": B.bias(d["truth"].values, d[col].values)}
                         for o, d in res.groupby("origin")}
     return out
+
+
+def stage_anomalies() -> None:
+    """Anomaly register (errors vs real events) -> outputs/anomalies/anomaly_register.csv."""
+    panel, macro, sku, events = _load_model_inputs()
+    train = pd.read_parquet(C.PROCESSED / "train_clean.parquet")
+    prm = S.Params()
+    cal = S.calendars(panel, prm)
+    latent = S.delump(panel, cal, prm.carry)
+    dq = json.loads((C.REPORTS / "data_quality.json").read_text())["issues"]
+    reg = AN.build_register(train, panel, cal, latent, sku, events, dq)
+    out = C.OUTPUTS / "anomalies"
+    out.mkdir(parents=True, exist_ok=True)
+    reg.to_csv(out / "anomaly_register.csv", index=False)
+    latent.to_parquet(out / "latent_demand.parquet", index=False)
+    summ = reg.groupby(["category", "type"]).agg(entries=("anomaly_id", "size"),
+                                                 rows=("rows_affected", "sum"))
+    print(summ.to_string())
 
 
 def stage_backtest() -> None:
@@ -159,7 +178,8 @@ def stage_forecast() -> None:
     print("interval coverage (out-of-sample):", {k_: round(v, 3) for k_, v in oos.items()})
 
 
-STAGES = {"clean": stage_clean, "panel": stage_panel, "backtest": stage_backtest,
+STAGES = {"clean": stage_clean, "panel": stage_panel, "anomalies": stage_anomalies,
+          "backtest": stage_backtest,
           "forecast": stage_forecast}
 
 

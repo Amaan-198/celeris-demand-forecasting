@@ -70,3 +70,14 @@ def test_customer_events_parse():
 def test_ramp_effect_bounds():
     ramp = np.array([-1.0, -0.5, -0.1])
     assert list(S.ramp_effect(ramp, np.array([-1, 0, 2, 3]))) == [0.0, -1.0, -0.1, 0.0]
+
+
+def test_event_cells_cover_holiday_catchup_and_prebuy():
+    from celeris import anomalies as AN
+    ev = _events([["E1", "2024-08", "2024-08", "Region", "Europe", "Holiday",
+                   "European summer plant shutdowns", "2024-08", "2024-08"],
+                  ["E2", "2025-01", "2025-01", "Global", "All", "Price Change",
+                   "Annual list-price increase of about 3.7% effective 1 January", "2025-01", "2025-01"]])
+    cells = AN.event_cells(ev)
+    assert ("Europe", "2024-08") in cells and ("Europe", "2024-09") in cells
+    assert {("All", m) for m in ["2024-11", "2024-12", "2025-01", "2025-02"]} <= cells
