@@ -8,7 +8,7 @@ built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, 
 | **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
 | **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2 %**, bias −4 % · seasonal naive 38.3 % · 12-month mean 50.8 % · Croston/SBA/TSB ≈ 51 % |
 | **Ranges** | P10/P50/P90 per row (86 % of held-out actuals inside P10–P90) |
-| **Dashboard** | Streamlit, 12 pages: 5 required views + 7 optional views |
+| **Dashboard** | Streamlit, 13 pages: 5 required views, all 7 optional views, and a page that walks one series through the method |
 
 ---
 
