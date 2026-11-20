@@ -16,6 +16,7 @@ import pandas as pd
 
 from . import panel as P
 from .drivers import DriverConfig, DriverModel, macro_table
+from .holidays import HolidayModel, holiday_table
 
 KEY = ["SKU_ID", "Region"]
 
@@ -28,6 +29,80 @@ class Params:
     shrink: float = 1.0         # global multiplier (median adjustment for WAPE)
     clip_mult: float = 3.0      # clip latent > clip_mult x series median (0 = off); one-offs
     half_life: float = 12.0     # exponential recency weighting of the level (months, 0 = off)
+    holidays: bool = True       # regional holiday effects from the events calendar
+    regional_season: bool = False  # region x month-of-year seasonal deviations
+    trend_shrink: float = 0.0   # SKU-pooled log-linear trend multiplier (0 = off)
+    trend_window: int = 36      # months used to estimate the trend
+    trend_cap: float = 0.02     # max |trend| per month (log)
+    trend_relative: bool = True  # trend relative to the product family's mean trend
+    fade_months: int = 6        # phase-out profile length before EOL (0 = off)
+    cold_start: bool = True     # forecast series without history (new launches)
+    cold_scale: float = 0.6     # calibration of the cold-start level prior (backtested)
+    ramp_months: int = 12       # launch ramp-up profile length (months since launch, 0 = off)
+
+
+# --------------------------------------------------------------------------- launch ramp
+def fit_ramp(L: pd.DataFrame, attrs: pd.DataFrame, dm: DriverModel, launch_t: pd.Series,
+             t0: int, months: int, bucket: int = 3) -> np.ndarray:
+    """Log demand of a young SKU relative to its mature level, by months since launch.
+
+    For series observed from launch through age 12..35 months, the deviation of
+    driver-adjusted log latent demand from the series' mature level (mean over age
+    12..35) is averaged (median) per ``bucket``-month age band. 2020 (COVID) is excluded.
+    Returns an array of length ``months`` (0 for ages without enough data).
+    """
+    d = L[(L["latent"] > 0) & (L["t"] <= t0) & ~L["t"].between(12, 23)]
+    d = d[d["SKU_ID"].isin(launch_t.index)].copy()
+    d["age"] = d["t"] - d["SKU_ID"].map(launch_t)
+    d = d[d["age"] >= 0]
+    eff = np.zeros(len(d))
+    tt = d["t"].to_numpy()
+    for (fam, pt), idx in d.join(attrs, on="SKU_ID").groupby(
+            ["Product_Family", "Powertrain_Application"]).indices.items():
+        eff[idx] = dm.log_effect(fam, pt, tt[idx])
+    d["r"] = np.log(d["latent"].to_numpy()) - eff
+    mature = d[d["age"].between(12, 35)].groupby(KEY)["r"].agg(["mean", "size"])
+    mature = mature[mature["size"] >= 12]["mean"].rename("lvl")
+    y = d[d["age"] < months].join(mature, on=KEY).dropna(subset=["lvl"])
+    out = np.zeros(months)
+    if len(y) < 200:
+        return out
+    dev = (y["r"] - y["lvl"]).groupby(y["age"] // bucket).median()
+    n = y.groupby(y["age"] // bucket).size()
+    for b, v in dev.items():
+        if n[b] >= 50:
+            out[int(b) * bucket:(int(b) + 1) * bucket] = min(v, 0.0)
+    return out
+
+
+def fit_fade(L: pd.DataFrame, attrs: pd.DataFrame, dm: DriverModel, eol_t: pd.Series,
+             t0: int, months: int) -> np.ndarray:
+    """Log demand in the last ``months`` months up to EOL (index 0 = EOL month) relative
+    to the series' level 7..18 months before EOL, from SKUs already discontinued."""
+    out = np.zeros(months)
+    done = eol_t[eol_t <= t0]
+    d = L[(L["latent"] > 0) & L["SKU_ID"].isin(done.index)].copy()
+    if d.empty:
+        return out
+    d["m"] = d["SKU_ID"].map(done) - d["t"]
+    eff = np.zeros(len(d))
+    tt = d["t"].to_numpy()
+    for (fam, pt), idx in d.join(attrs, on="SKU_ID").groupby(
+            ["Product_Family", "Powertrain_Application"]).indices.items():
+        eff[idx] = dm.log_effect(fam, pt, tt[idx])
+    d["r"] = np.log(d["latent"].to_numpy()) - eff
+    lvl = d[d["m"].between(7, 18)].groupby(KEY)["r"].mean().rename("lvl")
+    y = d[d["m"].between(0, months - 1)].join(lvl, on=KEY).dropna(subset=["lvl"])
+    dev = (y["r"] - y["lvl"]).groupby(y["m"]).median()
+    for m, v in dev.items():
+        out[int(m)] = min(v, 0.0)
+    return out
+
+
+def ramp_effect(ramp: np.ndarray, age: np.ndarray) -> np.ndarray:
+    age = np.asarray(age)
+    ok = (age >= 0) & (age < len(ramp))
+    return np.where(ok, ramp[np.clip(age, 0, len(ramp) - 1)], 0.0)
 
 
 # --------------------------------------------------------------------------- calendar
@@ -53,18 +128,25 @@ def calendars(hist: pd.DataFrame, p: Params) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- de-lumping
-def delump(hist: pd.DataFrame, cal: pd.DataFrame, carry: float) -> pd.DataFrame:
+def delump(hist: pd.DataFrame, cal: pd.DataFrame, carry: float,
+           hol: HolidayModel | None = None) -> pd.DataFrame:
     """Spread every order over the months it covers -> latent monthly demand.
 
     A month is collected by the next order month (on-cycle, not a shutdown); shutdown
-    months count ``carry`` effective months. Groups whose order row is missing are dropped.
+    months count ``carry`` effective months and holiday months count ``exp(holiday effect)``
+    months, so ``latent`` is the holiday-free monthly demand rate. Groups whose order row
+    is missing are dropped.
     """
     h = hist[[*KEY, "t", "y", "on", "Requested_Units", "stockout"]].sort_values([*KEY, "t"]).copy()
     h["truth"] = h["Requested_Units"].where(h["stockout"], h["y"])
     shut = h.join(cal["shut"], on=KEY)["shut"]
     h["shut"] = np.array([(tt % 12) in s for tt, s in zip(h["t"], shut)]) & h["on"].to_numpy()
     h["order"] = h["on"] & ~h["shut"]
-    h["w"] = np.where(h["shut"], carry, 1.0)
+    hf = np.ones(len(h))
+    if hol is not None:
+        for r, idx in h.groupby("Region").indices.items():
+            hf[idx] = np.exp(hol.log_effect(r, h["t"].to_numpy()[idx]))
+    h["w"] = np.where(h["shut"], carry, hf)
     # reverse cumulative count of order months -> group id (prev order, order]
     h["grp"] = h.iloc[::-1].groupby(KEY)["order"].cumsum().iloc[::-1]
     h = h[h["grp"] > 0]
@@ -80,9 +162,13 @@ def delump(hist: pd.DataFrame, cal: pd.DataFrame, carry: float) -> pd.DataFrame:
 
 # --------------------------------------------------------------------------- rendering
 def render(t_future: np.ndarray, D: np.ndarray, regime: str, shut: tuple, carry: float,
-           t_origin: int, D_origin: float) -> np.ndarray:
-    """Turn latent monthly demand into orders under the series' calendar."""
+           t_origin: int, D_origin: float, hfac=None) -> np.ndarray:
+    """Turn latent monthly demand into orders under the series' calendar.
+
+    ``hfac(t)`` gives the holiday demand multiplier for months ``t`` (None = 1).
+    """
     t_all = np.arange(t_origin + 1, int(t_future.max()) + 1)
+    hf = np.ones(len(t_all)) if hfac is None else hfac(t_all)
     D_all = np.interp(t_all, t_future, D)
     on = P.on_mask(regime, t_all)
     sh = np.isin(t_all % 12, shut) & on
@@ -95,7 +181,7 @@ def render(t_future: np.ndarray, D: np.ndarray, regime: str, shut: tuple, carry:
             break
     acc = D_origin * (t_origin - t_prev)
     for i in range(len(t_all)):
-        acc += D_all[i] * (carry if sh[i] else 1.0)
+        acc += D_all[i] * (carry if sh[i] else hf[i])
         if on[i] and not sh[i]:
             out[i] = acc
             acc = 0.0
@@ -105,19 +191,50 @@ def render(t_future: np.ndarray, D: np.ndarray, regime: str, shut: tuple, carry:
 
 # --------------------------------------------------------------------------- forecaster
 def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
-                    macro: pd.DataFrame | None = None):
-    """Structural forecaster: calendar + de-lump + driver model + ratio level + render."""
+                    macro: pd.DataFrame | None = None, events: pd.DataFrame | None = None,
+                    sku: pd.DataFrame | None = None):
+    """Structural forecaster: calendar + de-lump + driver model + ratio level + render.
+
+    ``sku`` (SKU master, indexed by SKU_ID) enables the lifecycle rules: launch ramp for
+    brand-new series (cold start), phase-out fade before EOL and zero demand after EOL.
+    """
     dcfg = dcfg or DriverConfig()
 
     def fn(hist: pd.DataFrame, keys: pd.DataFrame) -> np.ndarray:
         t0 = int(hist["t"].max())
         cal = calendars(hist, p)
-        L = delump(hist, cal, p.carry)
+        hol = None
+        if p.holidays and events is not None:
+            hol = HolidayModel(holiday_table(events), p.regional_season).fit(hist, t0)
+        fn.holidays = hol
+        L = delump(hist, cal, p.carry, hol)
         attrs = hist.groupby("SKU_ID")[["Product_Family", "Powertrain_Application"]].first()
         dm = DriverModel(dcfg, macro_table(macro)).fit(L, attrs, t0)
+        meta = sku if sku is not None else hist.groupby("SKU_ID")[["Launch_Date"]].first()
+        if sku is not None:
+            attrs = pd.concat([attrs, sku.loc[~sku.index.isin(attrs.index),
+                                              ["Product_Family", "Powertrain_Application"]]])
+        launch = meta["Launch_Date"].dropna()
+        launch_t = pd.Series(P.month_index(launch.to_numpy()), index=launch.index)
+        eol = meta["EOL_Date"].dropna() if "EOL_Date" in meta else pd.Series(dtype=str)
+        eol_t = pd.Series(P.month_index(eol.to_numpy()), index=eol.index) if len(eol) else             pd.Series(dtype=int)
+        ramp = fit_ramp(L, attrs, dm, launch_t, t0, p.ramp_months) if p.ramp_months else None
+        fade = fit_fade(L, attrs, dm, eol_t, t0, p.fade_months) if p.fade_months else None
+        fn.ramp, fn.fade = ramp, fade
+
+        def effect(sku_id, fam, pt, t):
+            e = dm.log_effect(fam, pt, t)
+            if ramp is not None and sku_id in launch_t.index:
+                e = e + ramp_effect(ramp, t - launch_t[sku_id])
+            if fade is not None and sku_id in eol_t.index:
+                e = e + ramp_effect(fade, eol_t[sku_id] - t)
+            return e
+
         Lw = L[L["t"] > t0 - p.window]
         pred = np.zeros(len(keys))
         lw_groups = Lw.groupby(KEY)
+        # pass 1: per-series level (and trend statistics)
+        fits = {}
         for k, idx in keys.groupby(KEY).indices.items():
             if k not in cal.index or cal.at[k, "lost"]:
                 continue
@@ -126,21 +243,87 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
             except KeyError:
                 continue
             fam, pt = attrs.loc[k[0]]
-            g_hist = np.exp(dm.log_effect(fam, pt, sub["t"].to_numpy()))
+            th = sub["t"].to_numpy()
+            g_hist = np.exp(effect(k[0], fam, pt, th))
             lat = sub["latent"].to_numpy()
             if p.clip_mult > 0:
                 med = np.median(lat[lat > 0]) if (lat > 0).any() else 0.0
                 lat = np.minimum(lat, p.clip_mult * med)
             w = sub["w"].to_numpy()
             if p.half_life > 0:
-                w = w * 0.5 ** ((t0 - sub["t"].to_numpy()) / p.half_life)
+                w = w * 0.5 ** ((t0 - th) / p.half_life)
             base = (lat * w).sum() / (w * g_hist).sum()
+            tbar = (w * g_hist * th).sum() / (w * g_hist).sum()   # effective date of the level
+            sxy = sxx = 0.0
+            if p.trend_shrink > 0:
+                m = (lat > 0) & (th > t0 - p.trend_window)
+                if m.sum() >= 12:
+                    x = th[m] - th[m].mean()
+                    yv = np.log(lat[m] / g_hist[m])
+                    sxy, sxx = float((x * (yv - yv.mean())).sum()), float((x * x).sum())
+            fits[k] = (idx, fam, pt, base, tbar, sxy, sxx)
+        # SKU-pooled trend (lifecycle drift is shared by a SKU's regions)
+        slope = {}
+        if p.trend_shrink > 0:
+            acc = {}
+            for k, f in fits.items():
+                a = acc.setdefault(k[0], [0.0, 0.0])
+                a[0] += f[5]
+                a[1] += f[6]
+            raw = {s_: a[0] / a[1] for s_, a in acc.items() if a[1] > 0}
+            if p.trend_relative:   # remove the family-wide (market-cycle) slope
+                fam_of = attrs["Product_Family"]
+                fsum = {}
+                for s_, a in acc.items():
+                    if a[1] > 0:
+                        f = fsum.setdefault(fam_of[s_], [0.0, 0.0])
+                        f[0] += a[0]
+                        f[1] += a[1]
+                raw = {s_: v - fsum[fam_of[s_]][0] / fsum[fam_of[s_]][1] for s_, v in raw.items()}
+            slope = {s_: p.trend_shrink * v for s_, v in raw.items()}
+            slope = {s_: float(np.clip(b, -p.trend_cap, p.trend_cap)) for s_, b in slope.items()}
+        fn.slopes = slope
+        # cold start: series with no history -> regional median mature level of young SKUs
+        if p.cold_start:
+            young = L[L["SKU_ID"].isin(launch_t.index)].copy()
+            young["age"] = young["t"] - young["SKU_ID"].map(launch_t)
+            young = young[young["age"].between(12, 23) & (young["latent"] > 0)
+                          & (young["SKU_ID"].map(launch_t) > t0 - 96)]
+            lv = {}
+            for k, sub in young.groupby(KEY):
+                fam, pt = attrs.loc[k[0]]
+                g = np.exp(effect(k[0], fam, pt, sub["t"].to_numpy()))
+                # level expressed as mature demand at the origin month (comparable across
+                # powertrains, whose driver effects are not centred)
+                lv[k] = np.log((sub["latent"] / g).mean()) + dm.log_effect(fam, pt, np.array([t0]))[0]
+            lv = pd.Series(lv)
+            prior = lv.groupby(level=1).median() if len(lv) else pd.Series(dtype=float)
+            for k, idx in keys.groupby(KEY).indices.items():
+                if k in fits or k in cal.index or k[0] not in launch_t.index                         or k[1] not in prior.index:
+                    continue
+                fam, pt = attrs.loc[k[0]]
+                base = p.cold_scale * np.exp(prior[k[1]] - dm.log_effect(fam, pt, np.array([t0]))[0])
+                fits[k] = (idx, fam, pt, float(base), float(t0), 0.0, 0.0)
+        fn.cold_prior = prior if p.cold_start else None
+        fn.cold_lv = lv if p.cold_start else None
+        # pass 2: project and render
+        for k, (idx, fam, pt, base, tbar, _, _) in fits.items():
+            b = slope.get(k[0], 0.0)
             tf = keys["t"].to_numpy()[idx]
             o = np.argsort(tf)
-            D = base * np.exp(dm.log_effect(fam, pt, tf[o])) * p.shrink
-            D_origin = base * np.exp(dm.log_effect(fam, pt, np.array([t0])))[0] * p.shrink
-            pred[idx[o]] = render(tf[o], D, cal.at[k, "regime"], cal.at[k, "shut"], p.carry,
-                                  t0, D_origin)
+
+            def lvl(t):
+                return base * p.shrink * np.exp(effect(k[0], fam, pt, t) + b * (t - tbar))
+            D = lvl(tf[o])
+            if k[0] in eol_t.index:
+                D = np.where(tf[o] > eol_t[k[0]], 0.0, D)
+            known = k in cal.index
+            D_origin = lvl(np.array([t0]))[0] if known else 0.0
+            pred[idx[o]] = render(tf[o], D, cal.at[k, "regime"] if known else "M",
+                                  cal.at[k, "shut"] if known else (), p.carry, t0, D_origin,
+                                  None if hol is None else (lambda t, r=k[1]: np.exp(hol.log_effect(r, t))))
+            if k[0] in eol_t.index:
+                pred[idx[o[tf[o] > eol_t[k[0]]]]] = 0.0
         fn.last_model = dm
         return pred
     return fn

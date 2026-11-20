@@ -59,14 +59,12 @@ def stage_forecast() -> None:
     panel = pd.read_parquet(C.INTERIM / "panel.parquet")
     macro = pd.read_parquet(C.PROCESSED / "macro_clean.parquet")
     sku = pd.read_parquet(C.PROCESSED / "sku_master.parquet").set_index("SKU_ID")
+    events = pd.read_parquet(C.PROCESSED / "events.parquet")
     test = pd.read_csv(C.RAW / "test.csv")
     keys = test[["SKU_ID", "Region", "Date"]].copy()
     keys["t"] = P.month_index(keys["Date"])
-    fn = S.make_forecaster(S.Params(), DriverConfig(macro=False), macro)
-    pred = fn(panel, keys)
-    # lifecycle: no sales after EOL (TODO: launches via Replaces_SKU)
-    eol = keys["SKU_ID"].map(sku["EOL_Date"])
-    pred[(eol.notna() & (keys["Date"] > eol)).to_numpy()] = 0
+    fn = S.make_forecaster(S.Params(), DriverConfig(macro=False), macro, events, sku)
+    pred = fn(panel, keys)   # includes holidays, launch ramp / cold start, EOL fade + zero
     sub = keys[["Date", "SKU_ID", "Region"]].assign(
         Units_Sold_Forecast=pd.Series(pred).clip(lower=0).round().astype(int).to_numpy())
     out = C.OUTPUTS / "submissions"
