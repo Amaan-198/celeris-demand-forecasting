@@ -86,6 +86,8 @@ x0 = pd.Timestamp(w.shift(-36))
 sd, ld, fd = (pd.to_datetime(d["Date"]) for d in (s, ls, fs))
 s, ls, sd, ld = s[sd >= x0], ls[ld >= x0], sd[sd >= x0], ld[ld >= x0]
 top = max(s["Demand"].max(), fs["P90"].max()) * 1.1
+on = (fs["Units_Sold_Forecast"] > 0).to_numpy()  # months with a submitted order (rounded) get a bar
+fo = fs[on]
 fig = make_subplots(
     rows=3,
     cols=1,
@@ -150,20 +152,20 @@ fig.add_trace(
 )
 fig.add_trace(
     go.Bar(
-        x=fd,
-        y=fs["P50"],
+        x=fd[on],
+        y=fo["P50"],
         marker=dict(color=T.FORECAST),
         showlegend=False,
         error_y=dict(
             type="data",
             symmetric=False,
-            array=(fs["P90"] - fs["P50"]).where(fs["P50"] > 0),
-            arrayminus=(fs["P50"] - fs["P10"]).where(fs["P50"] > 0),
+            array=fo["P90"] - fo["P50"],
+            arrayminus=fo["P50"] - fo["P10"],
             color=T.INK2,
             thickness=1,
             width=3,
         ),
-        customdata=np.c_[fs["P10"], fs["P90"]],
+        customdata=np.c_[fo["P10"], fo["P90"]],
         hovertemplate="%{x|%b %Y}: %{y:,.0f} (P10 %{customdata[0]:,.0f} – P90 %{customdata[1]:,.0f})"
         "<extra>forecast orders</extra>",
     ),
