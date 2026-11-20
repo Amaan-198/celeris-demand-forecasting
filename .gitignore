@@ -3,7 +3,10 @@ __pycache__/
 *.pyc
 data/
 student_data*/
-outputs/
+outputs/*
+!outputs/submissions/
+outputs/submissions/*
+!outputs/submissions/submission.csv
 *.parquet
 .ipynb_checkpoints/
 catboost_info/

@@ -315,5 +315,10 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
             if k[0] in eol_t.index:
                 pred[idx[o[tf[o] > eol_t[k[0]]]]] = 0.0
         fn.last_model = dm
+        # diagnostics for reporting / dashboard
+        fn.calendar = cal
+        fn.levels = pd.Series({k: f[3] for k, f in fits.items()}, name="level")
+        fn.customers = cust
+        fn.event_windows = {"temporary": temp, "breaks": breaks}
         return pred
     return fn

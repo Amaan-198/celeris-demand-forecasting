@@ -5,13 +5,17 @@ import argparse
 import json
 import time
 
+import numpy as np
 import pandas as pd
 
+from . import backtest as B
+from . import baselines as BL
 from . import clean as cl
 from . import config as C
 from . import panel as P
 from . import structural as S
 from .drivers import DriverConfig
+from .intervals import IntervalModel
 
 
 def read_raw(name: str) -> pd.DataFrame:
@@ -55,25 +59,108 @@ def stage_panel() -> None:
     P.build_panel(tr, sku, st).to_parquet(C.INTERIM / "panel.parquet", index=False)
 
 
-def stage_forecast() -> None:
+def _load_model_inputs():
     panel = pd.read_parquet(C.INTERIM / "panel.parquet")
     macro = pd.read_parquet(C.PROCESSED / "macro_clean.parquet")
     sku = pd.read_parquet(C.PROCESSED / "sku_master.parquet").set_index("SKU_ID")
     events = pd.read_parquet(C.PROCESSED / "events.parquet")
+    return panel, macro, sku, events
+
+
+def make_model(macro, events, sku, params: S.Params | None = None):
+    return S.make_forecaster(params or S.Params(), DriverConfig(macro=False), macro, events, sku)
+
+
+def _metrics(res: pd.DataFrame, col: str) -> dict:
+    y, f = res["truth"].to_numpy(), res[col].to_numpy()
+    out = {"wape": B.wape(y, f), "bias": B.bias(y, f), "rows": int(len(res))}
+    out["by_origin"] = {o: {"wape": B.wape(d["truth"].values, d[col].values),
+                            "bias": B.bias(d["truth"].values, d[col].values)}
+                        for o, d in res.groupby("origin")}
+    return out
+
+
+def stage_backtest() -> None:
+    """Rolling-origin backtest of the model and baselines -> outputs/backtest/."""
+    panel, macro, sku, events = _load_model_inputs()
+    res = B.run(make_model(macro, events, sku), panel, name="structural")
+    for name, fn in {"seasonal_naive": BL.seasonal_naive, "flat_mean_12": BL.flat_mean(12)}.items():
+        res[f"pred_{name}"] = B.run(fn, panel, name=name, verbose=False)["pred"].to_numpy()
+    out = C.OUTPUTS / "backtest"
+    out.mkdir(parents=True, exist_ok=True)
+    res.to_parquet(out / "rows.parquet", index=False)
+    metrics = {"origins": B.ORIGINS, "horizon": B.HORIZON,
+               "models": {"structural": _metrics(res, "pred"),
+                          "seasonal_naive": _metrics(res, "pred_seasonal_naive"),
+                          "flat_mean_12": _metrics(res, "pred_flat_mean_12")}}
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    for m, v in metrics["models"].items():
+        print(f"  {m:15s} WAPE {v['wape']:.4f}  bias {v['bias']:+.4f}")
+
+
+def stage_forecast() -> None:
+    """Final forecast for test.csv -> submission + detailed forecast with intervals."""
+    panel, macro, sku, events = _load_model_inputs()
     test = pd.read_csv(C.RAW / "test.csv")
     keys = test[["SKU_ID", "Region", "Date", "Customer_Name"]].copy()
     keys["t"] = P.month_index(keys["Date"])
-    fn = S.make_forecaster(S.Params(), DriverConfig(macro=False), macro, events, sku)
-    pred = fn(panel, keys)   # includes holidays, launch ramp / cold start, EOL fade + zero
+    fn = make_model(macro, events, sku)
+    pred = np.clip(fn(panel, keys), 0, None)   # holidays, ramp/cold start, EOL, events
+
     sub = keys[["Date", "SKU_ID", "Region"]].assign(
-        Units_Sold_Forecast=pd.Series(pred).clip(lower=0).round().astype(int).to_numpy())
+        Units_Sold_Forecast=np.round(pred).astype(int))
     out = C.OUTPUTS / "submissions"
     out.mkdir(parents=True, exist_ok=True)
     sub.to_csv(out / "submission.csv", index=False)
-    print(sub["Units_Sold_Forecast"].describe())
+
+    # intervals from backtest errors (coverage checked out-of-sample on the last origin)
+    bt = pd.read_parquet(C.OUTPUTS / "backtest" / "rows.parquet")
+    last = bt["origin"].max()
+    oos = IntervalModel.fit(bt[bt["origin"] < last]).coverage(bt[bt["origin"] == last])
+    im = IntervalModel.fit(bt)
+    iv = im.apply(pred)
+
+    cal = fn.calendar
+    k = pd.MultiIndex.from_frame(keys[["SKU_ID", "Region"]])
+    det = test[["Date", "SKU_ID", "Region", "Customer_Name", "Sales_Channel",
+                "Product_Family", "Business_Unit"]].copy()
+    det["Powertrain"] = det["SKU_ID"].map(sku["Powertrain_Application"])
+    det[["P10", "P50", "P90"]] = iv[["P10", "P50", "P90"]].round(1).to_numpy()
+    det["Units_Sold_Forecast"] = sub["Units_Sold_Forecast"].to_numpy()
+    det["regime"] = cal["regime"].reindex(k).fillna("new").to_numpy()
+    det["lost_account"] = cal["lost"].reindex(k).fillna(False).astype(bool).to_numpy()
+    det["new_series"] = ~k.isin(cal.index)
+    eol = det["SKU_ID"].map(sku["EOL_Date"])
+    det["after_eol"] = (eol.notna() & (det["Date"] > eol)).to_numpy()
+    hol = fn.holidays
+    det["holiday_effect"] = [float(np.exp(hol.log_effect(r, np.array([t]))[0]))
+                             for r, t in zip(keys["Region"], keys["t"])]
+    tw = fn.event_windows["temporary"]
+    det["customer_event"] = [any(a <= t <= b for a, b in tw.get((c, r), []))
+                             for c, r, t in zip(keys["Customer_Name"], keys["Region"], keys["t"])]
+    fdir = C.OUTPUTS / "forecasts"
+    fdir.mkdir(parents=True, exist_ok=True)
+    det.to_csv(fdir / "forecast_detailed.csv", index=False)
+
+    dm = fn.last_model
+    card = {
+        "season_log": dict(zip(range(1, 13), map(float, dm.season))),
+        "prebuy_log_per_pct": dict(zip(["Nov", "Dec", "Jan", "Feb"], map(float, dm.prebuy))),
+        "ev_coef_per_EVI_point": dm.ev_coef,
+        "holiday_log_effects": dict(zip(hol.names, map(float, hol.beta))),
+        "launch_ramp_log": list(map(float, fn.ramp)),
+        "eol_fade_log": list(map(float, fn.fade)),
+        "customer_event_factor_log": fn.event_factor,
+        "intervals": im.table().to_dict(orient="records"),
+        "interval_coverage_out_of_sample": {"fit_on": "origins < " + last, "test_origin": last, **oos},
+    }
+    (fdir / "model_card.json").write_text(json.dumps(card, indent=2, default=float))
+    print(sub["Units_Sold_Forecast"].describe().to_string())
+    print("interval coverage (out-of-sample):", {k_: round(v, 3) for k_, v in oos.items()})
 
 
-STAGES = {"clean": stage_clean, "panel": stage_panel, "forecast": stage_forecast}
+STAGES = {"clean": stage_clean, "panel": stage_panel, "backtest": stage_backtest,
+          "forecast": stage_forecast}
 
 
 def main() -> None:
