@@ -10,6 +10,7 @@ Stages declare what they read and write (names from ``artifacts.py``); a stage r
 when an input is missing and says which stage produces it. Settings come from
 ``configs/default.toml`` (``--config`` for another file, ``--set key=value`` to override).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -59,28 +60,51 @@ def stage_clean(s: SETTINGS.Settings, args) -> None:
     A.save("stockouts_clean", cl.clean_stockouts(read("stockouts_raw"), log))
     A.save("events", cl.clean_events(read("events_raw")))
     dq = log.frame()
-    A.save("dq_report", {"generated": time.strftime("%Y-%m-%d %H:%M:%S"),
-                         "summary": {"raw_train_rows": int(len(raw_train)), "clean_train_rows": int(len(train)),
-                                     "series": int(train.groupby(["SKU_ID", "Region"]).ngroups)},
-                         "issues": dq.to_dict(orient="records")})
+    A.save(
+        "dq_report",
+        {
+            "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "summary": {
+                "raw_train_rows": int(len(raw_train)),
+                "clean_train_rows": int(len(train)),
+                "series": int(train.groupby(["SKU_ID", "Region"]).ngroups),
+            },
+            "issues": dq.to_dict(orient="records"),
+        },
+    )
     print(dq.to_string(index=False))
 
 
 def stage_panel(s, args) -> None:
-    A.save("panel", P.build_panel(A.load("train_clean"), A.load("sku_master"), A.load("stockouts_clean"),
-                                  end=s.raw["backtest"].get("train_end", "2026-10")))
+    A.save(
+        "panel",
+        P.build_panel(
+            A.load("train_clean"),
+            A.load("sku_master"),
+            A.load("stockouts_clean"),
+            end=s.raw["backtest"].get("train_end", "2026-10"),
+        ),
+    )
 
 
 def stage_anomalies(s, args) -> None:
     panel, prm = A.load("panel"), s.structural_params()
     cal = S.calendars(panel, prm)
     latent = S.delump(panel, cal, prm.carry)
-    reg = AN.build_register(A.load("train_clean"), panel, cal, latent, A.load("sku_master").set_index("SKU_ID"),
-                            A.load("events"), A.load("dq_report")["issues"])
+    reg = AN.build_register(
+        A.load("train_clean"),
+        panel,
+        cal,
+        latent,
+        A.load("sku_master").set_index("SKU_ID"),
+        A.load("events"),
+        A.load("dq_report")["issues"],
+    )
     A.save("anomaly_register", reg)
     A.save("latent_demand", latent)
-    print(reg.groupby(["category", "type"]).agg(entries=("anomaly_id", "size"),
-                                                rows=("rows_affected", "sum")).to_string())
+    print(
+        reg.groupby(["category", "type"]).agg(entries=("anomaly_id", "size"), rows=("rows_affected", "sum")).to_string()
+    )
 
 
 def stage_insights(s, args) -> None:
@@ -115,7 +139,7 @@ def stage_backtest(s, args) -> None:
         if rows is None:
             rows = r.drop(columns=["pred"])
         rows[f"pred_{n}"] = r["pred"].to_numpy()
-        for c in r.columns:                       # ensemble members, e.g. pred_structural
+        for c in r.columns:  # ensemble members, e.g. pred_structural
             if c.startswith("pred_") and c not in rows:
                 rows[c] = r[c].to_numpy()
         metrics["models"][n] = B.metrics(r)
@@ -149,31 +173,61 @@ def stage_forecast(s, args) -> None:
     bt = A.load("backtest_rows")
     last = bt["origin"].max()
     nb = s.section("intervals").get("n_bins", 5)
-    coverage = {"fit_on": f"origins before {last}", "test_origin": last,
-                **IntervalModel.fit(bt[bt["origin"] < last], nb).coverage(bt[bt["origin"] == last])}
+    coverage = {
+        "fit_on": f"origins before {last}",
+        "test_origin": last,
+        **IntervalModel.fit(bt[bt["origin"] < last], nb).coverage(bt[bt["origin"] == last]),
+    }
     intervals = IntervalModel.fit(bt, nb)
     A.save("forecast_detailed", R.detailed_forecast(test, keys, pred, model, intervals, ctx, A.load("train_clean")))
     A.save("model_card", R.model_card(model, intervals, coverage, s))
     print(sub["Units_Sold_Forecast"].describe().to_string())
-    print("interval coverage (held-out origin):", {k: round(v, 3) for k, v in coverage.items()
-                                                  if isinstance(v, float)})
+    print("interval coverage (held-out origin):", {k: round(v, 3) for k, v in coverage.items() if isinstance(v, float)})
 
 
 STAGES = [
-    Stage("clean", stage_clean, RAW, ["train_clean", "sku_master", "macro_clean", "stockouts_clean", "events",
-                                      "dq_report"], "parse, standardise, de-duplicate, reconcile"),
-    Stage("panel", stage_panel, ["train_clean", "sku_master", "stockouts_clean"], ["panel"],
-          "series x month grid, ordering cycles"),
-    Stage("anomalies", stage_anomalies, ["panel", "train_clean", "sku_master", "events", "dq_report"],
-          ["anomaly_register", "latent_demand"], "errors vs real events, de-lumped demand"),
-    Stage("insights", stage_insights, ["panel", "latent_demand", "macro_clean"],
-          ["feature_table", "intermittency", "leadlag", "leadlag_stability", "ev_index", "elasticities"],
-          "features, intermittency, macro lead/lag, EV"),
-    Stage("backtest", stage_backtest, ["panel", "sku_master", "events", "macro_clean"],
-          ["backtest_rows", "backtest_metrics"], "rolling-origin evaluation of all models"),
-    Stage("forecast", stage_forecast, ["panel", "sku_master", "events", "macro_clean", "train_clean",
-                                       "backtest_rows", "test_raw"],
-          ["submission", "forecast_detailed", "model_card"], "final forecast, intervals, model card"),
+    Stage(
+        "clean",
+        stage_clean,
+        RAW,
+        ["train_clean", "sku_master", "macro_clean", "stockouts_clean", "events", "dq_report"],
+        "parse, standardise, de-duplicate, reconcile",
+    ),
+    Stage(
+        "panel",
+        stage_panel,
+        ["train_clean", "sku_master", "stockouts_clean"],
+        ["panel"],
+        "series x month grid, ordering cycles",
+    ),
+    Stage(
+        "anomalies",
+        stage_anomalies,
+        ["panel", "train_clean", "sku_master", "events", "dq_report"],
+        ["anomaly_register", "latent_demand"],
+        "errors vs real events, de-lumped demand",
+    ),
+    Stage(
+        "insights",
+        stage_insights,
+        ["panel", "latent_demand", "macro_clean"],
+        ["feature_table", "intermittency", "leadlag", "leadlag_stability", "ev_index", "elasticities"],
+        "features, intermittency, macro lead/lag, EV",
+    ),
+    Stage(
+        "backtest",
+        stage_backtest,
+        ["panel", "sku_master", "events", "macro_clean"],
+        ["backtest_rows", "backtest_metrics"],
+        "rolling-origin evaluation of all models",
+    ),
+    Stage(
+        "forecast",
+        stage_forecast,
+        ["panel", "sku_master", "events", "macro_clean", "train_clean", "backtest_rows", "test_raw"],
+        ["submission", "forecast_detailed", "model_card"],
+        "final forecast, intervals, model card",
+    ),
 ]
 BY_NAME = {st.name: st for st in STAGES}
 
@@ -194,8 +248,14 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stages", nargs="*", help="stages to run (default: all), or 'status' / 'leaderboard'")
     ap.add_argument("--config", help="settings file (default configs/default.toml)")
-    ap.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
-                    help="override a setting, e.g. --set structural.half_life=10 (repeatable)")
+    ap.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="override a setting, e.g. --set structural.half_life=10 (repeatable)",
+    )
     ap.add_argument("--models", type=lambda v: v.split(","), help="backtest only these models (experiment)")
     ap.add_argument("--tag", help="name for an experiment run (saved under outputs/experiments)")
     args = ap.parse_args(argv)
@@ -211,12 +271,17 @@ def main(argv: list[str] | None = None) -> None:
         ap.error(f"unknown stage(s) {unknown}; stages: {', '.join(BY_NAME)}, status, leaderboard")
     for n in names:
         st = BY_NAME[n]
-        missing = [i for i in st.inputs if i not in RAW and not A.exists(i) and
-                   not any(i in BY_NAME[m].outputs for m in names[:names.index(n)])]
+        missing = [
+            i
+            for i in st.inputs
+            if i not in RAW and not A.exists(i) and not any(i in BY_NAME[m].outputs for m in names[: names.index(n)])
+        ]
         missing += [i for i in st.inputs if i in RAW and not A.raw_path(i, s.raw_dir).exists()]
         if missing:
-            raise SystemExit(f"stage '{n}' needs {missing}; run: python -m celeris.pipeline "
-                             + " ".join(dict.fromkeys(A.get(m).stage for m in missing)))
+            raise SystemExit(
+                f"stage '{n}' needs {missing}; run: python -m celeris.pipeline "
+                + " ".join(dict.fromkeys(A.get(m).stage for m in missing))
+            )
         t = time.time()
         print(f"== {n}: {st.about}")
         st.run(s, args)

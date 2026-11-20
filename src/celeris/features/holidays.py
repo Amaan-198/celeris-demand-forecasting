@@ -15,6 +15,7 @@ log demand of monthly-ordering series with a two-way fixed-effects design::
 
 Because each holiday affects only one region, ``tau`` is identified by the other regions.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -77,7 +78,7 @@ class HolidayModel:
 
     @property
     def names(self) -> list[str]:
-        n = [f"{k}_lag{l}" for k in KINDS for l in LAGS]
+        n = [f"{k}_lag{lag}" for k in KINDS for lag in LAGS]
         if self.regional_season:
             n += [f"{r}_m{m + 1}" for r in self.regions for m in range(12)]
         return n
@@ -86,8 +87,7 @@ class HolidayModel:
         X = features(self.table, region, t)
         if self.regional_season:
             region, t = np.asarray(region), np.asarray(t, dtype=int)
-            S = [((region == r) & (t % 12 == m)).astype(float)
-                 for r in self.regions for m in range(12)]
+            S = [((region == r) & (t % 12 == m)).astype(float) for r in self.regions for m in range(12)]
             X = np.column_stack([X, *S])
         return X
 

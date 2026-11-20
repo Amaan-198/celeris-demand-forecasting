@@ -23,7 +23,8 @@ python -m venv .venv
 # sku_master.csv, events_calendar.csv, inventory_stockouts.csv)
 
 .venv/Scripts/python -m celeris.pipeline          # all stages, ~10 min on a laptop
-.venv/Scripts/python -m pytest -q                 # tests
+.venv/Scripts/python -m pytest -q                 # tests (dashboard pages too, once outputs exist)
+.venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format --check .   # lint and format
 .venv/Scripts/streamlit run dashboard/app.py      # dashboard at http://localhost:8501
 ```
 
@@ -34,9 +35,9 @@ Stages can be run on their own: `python -m celeris.pipeline clean panel anomalie
 | `clean` | `data/processed/*.parquet`, `reports/data_quality.json` (machine-readable data-quality report) |
 | `panel` | `data/interim/panel.parquet` — complete series × month grid, ordering cycles |
 | `anomalies` | `outputs/anomalies/anomaly_register.csv`, de-lumped latent demand |
-| `insights` | `outputs/insights/` — feature table, intermittency classes, macro lead/lag, stability, EV shift |
+| `insights` | `outputs/insights/` — feature table, intermittency classes, macro lead/lag, stability, EV shift, what-if sensitivities per period |
 | `backtest` | `outputs/backtest/rows.parquet`, `metrics.json` — all models, 4 origins × 19 months |
-| `forecast` | submission, `outputs/forecasts/forecast_detailed.csv` (P10/P50/P90, revenue, flags), `model_card.json` |
+| `forecast` | submission, `outputs/forecasts/forecast_detailed.csv` (P10/P50/P90, revenue, flags, monthly demand before re-rendering), `model_card.json` |
 
 ## 2. What is in the data (and what we did about it)
 
@@ -114,21 +115,26 @@ One Streamlit app with a top menu in four groups and one row of shared, cascadin
 |---|---|
 | Overview | Executive overview |
 | History | Data health · Demand explorer · Anomaly monitor · Stockouts & lost sales · Macro drivers & EV shift |
-| Forecast | Forecast & accuracy · Launches & end-of-life · What-if scenarios |
+| Forecast | How the forecast works · Forecast & accuracy · Launches & end-of-life · What-if scenarios |
 | Planning | Procurement plan · Planner exceptions · Data download |
 
 The five required views are Executive overview, Data health, Demand explorer, Anomaly monitor and
-Forecast & accuracy; the other seven are optional extras.
+Forecast & accuracy; all seven optional views from the brief are there too, plus *How the forecast works*.
 
+* **Key findings** on the Executive overview: six numbered notes computed from the outputs for the current
+  filter (error avoided against the naive benchmark, the January pre-buy swing, the EV shift, the Orion
+  retooling, unshipped demand, the planner review list), each linked to the page with the evidence.
+* **How the forecast works** follows one series through the method: recorded orders, the monthly demand
+  behind them and its forecast, and the forecast turned back into orders with P10–P90, next to that
+  series' own backtest error.
+* **Data health** shows the issue counts and one raw record next to its clean version, field by field.
+* **What-if** reports indicator shocks (e.g. PMI −3) as a range: the sensitivities estimated on 2019–22
+  and on 2023–26 disagree (the first half is dominated by the 2020–21 swing), so both are shown. The EV
+  index and price scenarios use the forecast model's own fitted effects.
 * History and forecast share one timeline; the forecast window is hatched (the drafting convention for
-  a projection) on every chart that reaches into it.
-* Forecast & accuracy draws what the method forecast from each backtest origin over what actually
-  happened, next to the error by method, family, region and horizon.
-* Colour has one meaning throughout: blue is the forecast, grey is history, amber marks something a
-  planner should act on (exceptions, purchase releases that are already overdue), violet is a what-if
-  scenario.
-* Every number is read from the pipeline outputs. Re-running a stage updates the open dashboard
-  without a restart.
+  a projection) on every chart that reaches into it. Colour has one meaning throughout: blue is the
+  forecast, grey is history, amber marks something a planner should act on, violet is a what-if scenario.
+* Every number is read from the pipeline outputs; nothing is typed in by hand.
 
 ## 6. Architecture and how to change things
 
@@ -142,11 +148,14 @@ src/celeris/
   features/    drivers.py, holidays.py, customer_events.py
   models/      base.py (Forecaster interface), structural.py, ml.py, baselines.py, ensemble.py, registry.py
   evaluation/  backtest.py, intervals.py, experiments.py
-  analysis/    anomalies.py, insights.py
+  analysis/    anomalies.py, insights.py, findings.py (key findings for any selection)
+  planning/    window.py, exceptions.py, procurement.py, scenarios.py   (logic behind the planning pages)
   reporting.py              submission validation, detailed forecast, revenue, model card
   pipeline.py               stages with declared inputs/outputs; status; leaderboard
-dashboard/     app.py, data.py (loads artifacts by name), charts.py, theme.py, ui.py, views/*.py
-tests/         parsers, cycles, rendering, holidays, events, settings, ensemble, submission contract
+dashboard/     app.py, menu.py (page registry), data.py (loads artifacts by name), charts.py, theme.py, ui.py,
+               views/*.py (rendering only; logic lives in the package)
+tests/         parsers, cycles, rendering, holidays, events, settings, ensemble, submission contract,
+               planning logic, every dashboard page through the real navigation
 ```
 
 Every model implements one interface (`models/base.py`): `fit(history, context)`, `predict(keys)`, and

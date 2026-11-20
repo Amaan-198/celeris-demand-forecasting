@@ -13,8 +13,7 @@ from celeris.models.registry import BUILDERS, build
 
 
 def test_settings_override_and_snapshot_roundtrip():
-    s = SETTINGS.load(overrides=["structural.half_life=10", "forecast.model=structural",
-                                 "ensemble.weights=[0.5, 0.5]"])
+    s = SETTINGS.load(overrides=["structural.half_life=10", "forecast.model=structural", "ensemble.weights=[0.5, 0.5]"])
     assert s.structural_params().half_life == 10
     assert s.raw["forecast"]["model"] == "structural"
     assert s.raw["ensemble"]["weights"] == [0.5, 0.5]

@@ -1,4 +1,5 @@
 """Visual system: validated categorical palette, chart chrome, Plotly template, page CSS."""
+
 from __future__ import annotations
 
 import plotly.graph_objects as go
@@ -7,30 +8,37 @@ import plotly.io as pio
 # Categorical slots in fixed order (CVD-validated adjacent order). Colour follows the
 # entity, never its rank: families/regions/channels always get the same slot.
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
-FAMILIES = ["Brake & Safety Systems", "Chassis & Structural", "Electrical Assemblies",
-            "Hydraulic Systems", "Powertrain Components", "Precision Machined Parts",
-            "Thermal Management"]
-REGIONS = ["North America", "Europe", "Asia Pacific", "India", "Latin America",
-           "Middle East & Africa"]
+FAMILIES = [
+    "Brake & Safety Systems",
+    "Chassis & Structural",
+    "Electrical Assemblies",
+    "Hydraulic Systems",
+    "Powertrain Components",
+    "Precision Machined Parts",
+    "Thermal Management",
+]
+REGIONS = ["North America", "Europe", "Asia Pacific", "India", "Latin America", "Middle East & Africa"]
 CHANNELS = ["Direct OEM", "Tier-1 Distributor", "Aftermarket", "Export"]
 POWERTRAINS = ["Universal", "ICE", "EV"]
-COLOR = {**{f: SERIES[i] for i, f in enumerate(FAMILIES)},
-         **{r: SERIES[i] for i, r in enumerate(REGIONS)},
-         **{c: SERIES[i] for i, c in enumerate(CHANNELS)},
-         **{p: SERIES[i] for i, p in enumerate(POWERTRAINS)}}
+COLOR = {
+    **{f: SERIES[i] for i, f in enumerate(FAMILIES)},
+    **{r: SERIES[i] for i, r in enumerate(REGIONS)},
+    **{c: SERIES[i] for i, c in enumerate(CHANNELS)},
+    **{p: SERIES[i] for i, p in enumerate(POWERTRAINS)},
+}
 
 # Design tokens: drafting-film paper, graphite ink, steel, rules; forecast blue; safety amber
 # reserved for "needs a planner's attention".
 PAPER, INK, INK2, MUTED = "#f3f5f4", "#1f252b", "#5c6873", "#8a949c"
 RULE, GRID, AXIS, SURFACE, PAGE = "#d8dddb", "#e3e7e5", "#b9c1c4", "#f3f5f4", "#f3f5f4"
 AMBER = "#e3a21a"
-SCENARIO = "#6250d6"         # what-if scenario line (never amber: amber means "attention")
-STEEL = "#7b8892"            # bars that count history or data (not forecast)
-HISTORY = "#1f252b"          # history line (graphite)
-FORECAST = "#2a6fd0"         # forecast line
+SCENARIO = "#6250d6"  # what-if scenario line (never amber: amber means "attention")
+STEEL = "#7b8892"  # bars that count history or data (not forecast)
+HISTORY = "#1f252b"  # history line (graphite)
+FORECAST = "#2a6fd0"  # forecast line
 BAND = "rgba(42,111,208,0.16)"
 HATCH = "rgba(42,111,208,0.22)"
-SOFT = "#a9c4ea"             # secondary / comparison bars
+SOFT = "#a9c4ea"  # secondary / comparison bars
 STATUS = {"good": "#0ca30c", "warning": "#fab219", "serious": "#ec835a", "critical": "#d03b3b"}
 SEQ = ["#f1f6fd", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
 DIVERGING = [[0, "#c43c3c"], [0.5, "#eef1f0"], [1, "#2a78d6"]]
@@ -38,37 +46,77 @@ FONT = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
 FONT_COND = '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif'
 
 
-
 def tint(hex_color: str, amount: float) -> str:
     """Mix a colour toward white (amount 0 = unchanged, 1 = white)."""
     h = hex_color.lstrip("#")
-    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
     mix = lambda c: round(c + (255 - c) * amount)  # noqa: E731
     return f"#{mix(r):02x}{mix(g):02x}{mix(b):02x}"
 
 
-pio.templates["celeris"] = go.layout.Template(layout=go.Layout(
-    font=dict(family=FONT, size=12.5, color=INK2),
-    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", colorway=SERIES,
-    margin=dict(l=14, r=14, t=44, b=30),
-    title=dict(font=dict(size=13.5, color=INK, family=FONT), x=0, xref="paper", xanchor="left", y=0.975,
-               yanchor="top", pad=dict(l=2)),
-    xaxis=dict(automargin=True, showgrid=False, zeroline=False, linecolor=AXIS, ticks="outside", tickcolor=AXIS,
-               ticklen=4, tickfont=dict(color=MUTED), title=dict(font=dict(color=MUTED, size=11.5), standoff=8),
-               showspikes=True, spikemode="across", spikesnap="cursor",
-               spikecolor=AXIS, spikethickness=1, spikedash="solid"),
-    yaxis=dict(automargin=True, gridcolor=GRID, zeroline=False, linecolor=SURFACE, tickfont=dict(color=MUTED),
-               title=dict(font=dict(color=MUTED, size=11.5))),
-    legend=dict(orientation="h", y=1.02, yanchor="bottom", x=1, xanchor="right",
-                font=dict(color=INK2, size=11.5), title=None, bgcolor="rgba(0,0,0,0)"),
-    hoverlabel=dict(bgcolor="white", font=dict(color=INK, family=FONT, size=12), bordercolor=RULE),
-    hovermode="x unified",
-    bargap=0.28,
-))
+pio.templates["celeris"] = go.layout.Template(
+    layout=go.Layout(
+        font=dict(family=FONT, size=12.5, color=INK2),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        colorway=SERIES,
+        margin=dict(l=14, r=14, t=44, b=30),
+        title=dict(
+            font=dict(size=13.5, color=INK, family=FONT),
+            x=0,
+            xref="paper",
+            xanchor="left",
+            y=0.975,
+            yanchor="top",
+            pad=dict(l=2),
+        ),
+        xaxis=dict(
+            automargin=True,
+            showgrid=False,
+            zeroline=False,
+            linecolor=AXIS,
+            ticks="outside",
+            tickcolor=AXIS,
+            ticklen=4,
+            tickfont=dict(color=MUTED),
+            title=dict(font=dict(color=MUTED, size=11.5), standoff=8),
+            showspikes=True,
+            spikemode="across",
+            spikesnap="cursor",
+            spikecolor=AXIS,
+            spikethickness=1,
+            spikedash="solid",
+        ),
+        yaxis=dict(
+            automargin=True,
+            gridcolor=GRID,
+            zeroline=False,
+            linecolor=SURFACE,
+            tickfont=dict(color=MUTED),
+            title=dict(font=dict(color=MUTED, size=11.5)),
+        ),
+        legend=dict(
+            orientation="h",
+            y=1.02,
+            yanchor="bottom",
+            x=1,
+            xanchor="right",
+            font=dict(color=INK2, size=11.5),
+            title=None,
+            bgcolor="rgba(0,0,0,0)",
+        ),
+        hoverlabel=dict(bgcolor="white", font=dict(color=INK, family=FONT, size=12), bordercolor=RULE),
+        hovermode="x unified",
+        bargap=0.28,
+    )
+)
 pio.templates.default = "celeris"
 
-PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"],
-               "toImageButtonOptions": {"format": "png", "scale": 2}}
+PLOT_CONFIG = {
+    "displaylogo": False,
+    "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"],
+    "toImageButtonOptions": {"format": "png", "scale": 2},
+}
 
 CSS = """
 <style>
@@ -85,7 +133,8 @@ h3 { font-size: 1.12rem !important; font-weight: 600 !important; color: %(ink)s;
 [data-testid="stTopNav"]::before { content: "Celeris demand planning"; display: flex; align-items: center;
   font-family: %(cond)s; font-weight: 600; font-size: 0.98rem; color: %(ink)s; white-space: nowrap;
   padding: 0 22px 0 26px; margin-right: 10px; border-right: 1px solid %(rule)s; height: 1.6rem;
-  background: repeating-linear-gradient(135deg, %(blue)s 0 1.5px, transparent 1.5px 5px) left center / 16px 16px no-repeat; }
+  background: repeating-linear-gradient(135deg, %(blue)s 0 1.5px, transparent 1.5px 5px)
+              left center / 16px 16px no-repeat; }
 [data-testid="stTopNavSection"] p { font-size: 0.92rem; }
 
 /* page header */
@@ -116,7 +165,18 @@ h3 { font-size: 1.12rem !important; font-weight: 600 !important; color: %(ink)s;
 div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p { font-size: 0.8rem; color: %(ink2)s; }
 .pill { display: inline-block; padding: 1px 9px; border-radius: 3px; font-size: 0.78rem;
         background: #e6ecf6; color: #234f8f; margin: 0 4px 4px 0; }
+/* key findings as a drawing's notes block: numbered, ruled rows */
+[class*="st-key-note-"] { border-top: 1px solid %(rule)s; padding: 9px 0 3px 0; }
+.st-key-notes { border-bottom: 1px solid %(rule)s; gap: 0; }
+[class*="st-key-note-"] .nnum { font-family: %(cond)s; font-weight: 600; color: %(muted)s; font-size: 0.95rem;
+                                padding-top: 1px; }
+[class*="st-key-note-"] .ntext { font-size: 0.92rem; color: %(ink2)s; line-height: 1.55; max-width: 46rem;
+                                 margin-bottom: 0.9rem; }
+[class*="st-key-note-"] .ntext b { color: %(ink)s; font-weight: 600; }
+[class*="st-key-note-"] [data-testid="stPageLink"] a { padding: 0; justify-content: flex-end; }
+[class*="st-key-note-"] [data-testid="stPageLink"] p { font-size: 0.84rem; color: %(blue)s; }
 .attn { border-left: 3px solid %(amber)s; padding: 2px 0 2px 10px; color: %(ink)s; font-size: 0.88rem; }
 </style>
-""" % dict(font=FONT, cond=FONT_COND, paper=PAPER, ink=INK, ink2=INK2, muted=MUTED, rule=RULE,
-           blue=FORECAST, amber=AMBER)
+""" % dict(
+    font=FONT, cond=FONT_COND, paper=PAPER, ink=INK, ink2=INK2, muted=MUTED, rule=RULE, blue=FORECAST, amber=AMBER
+)

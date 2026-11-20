@@ -7,85 +7,217 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.planning import scenarios as SC
 
 f = D.apply(D.forecast())
 if f.empty:
     st.info("No forecast for this selection. Clear a filter to see more series.")
     st.stop()
+w = D.window()
 el = D.elasticities()
 card = D.model_card()
-m = D.macro().set_index("Date")
-LEVEL = {"Auto_Production_YoY_Pct"}
-NAMES = {"ISM_Manufacturing_PMI": "PMI", "New_Vehicle_Orders_Index": "New vehicle orders",
-         "Auto_Production_YoY_Pct": "Auto production growth", "Industrial_Util_Rate_Pct": "Industrial utilisation",
-         "Vehicle_Inventory_Days": "Vehicle inventory days", "Raw_Material_Cost_Index": "Raw material cost",
-         "Fuel_Price_Index": "Fuel price", "EV_Adoption_Index": "EV adoption index"}
+macro = D.macro().set_index("Date")
+NAMES = {
+    "ISM_Manufacturing_PMI": "PMI",
+    "New_Vehicle_Orders_Index": "New vehicle orders",
+    "Auto_Production_YoY_Pct": "Auto production growth",
+    "Industrial_Util_Rate_Pct": "Industrial utilisation",
+    "Vehicle_Inventory_Days": "Vehicle inventory days",
+    "Raw_Material_Cost_Index": "Raw material cost",
+    "Fuel_Price_Index": "Fuel price",
+}
+RECENT, EARLY = "2023-2026", "2019-2022"
 
-kind = st.segmented_control("Scenario", ["Indicator shock", "Price decision"], default="Indicator shock",
-                            label_visibility="collapsed") or "Indicator shock"
-f = f.assign(scenario=f["P50"].astype(float))
-if kind == "Indicator shock":
-    c1, c2, c3 = st.columns([1.4, 1, 1])
+kind = (
+    st.segmented_control(
+        "Scenario",
+        ["Economic indicator", "EV adoption", "Price increase"],
+        default="Economic indicator",
+        label_visibility="collapsed",
+    )
+    or "Economic indicator"
+)
+months = sorted(f["Date"].unique())
+scen = {}  # scenario name -> log effect per forecast row
+if kind == "Economic indicator":
+    c1, c2, c3 = st.columns([1.4, 1, 1], gap="medium")
     ind = c1.selectbox("Indicator", list(NAMES), format_func=NAMES.get)
-    base_level = float(m[ind].loc["2026-10"])
-    shock = c2.number_input("Change in points", value=-3.0 if ind == "ISM_Manufacturing_PMI" else -5.0, step=0.5)
-    start = c3.selectbox("Starting", sorted(f["Date"].unique()))
-    if ind == "EV_Adoption_Index":
-        coef = card.get("ev_coef_per_EVI_point", {})
-        eff = f["Powertrain"].map(lambda p: coef.get(p, 0.0) * shock).to_numpy()
-        lag = np.zeros(len(f), dtype=int)
-        how = ("Uses the model's own coefficients per index point (EV and ICE parts move; Universal parts do "
-               "not).")
-    else:
-        dx = shock if ind in LEVEL else np.log((base_level + shock) / base_level)
-        get = lambda fam, k, d: el.get(fam, {}).get(ind, {}).get(k, d)  # noqa: E731
-        sl = f["Product_Family"].map(lambda fam: get(fam, "slope", 0.0))
-        cr = f["Product_Family"].map(lambda fam: get(fam, "corr", 0.0))
-        lag = f["Product_Family"].map(lambda fam: get(fam, "lag", 0)).astype(int).to_numpy()
-        eff = (sl * dx * (cr.abs() >= 0.3)).to_numpy()
-        how = ("Uses each family's historical sensitivity at its strongest lead of 0–6 months (year-over-year regression); "
-               "links weaker than |r| = 0.3 are ignored. The lag structure is unstable over time, so read this "
-               "as an order of magnitude, not a prediction.")
-    months = pd.PeriodIndex(f["Date"], freq="M")
-    active = (months - pd.Period(start, freq="M")).map(lambda x: x.n).to_numpy() >= lag
-    f["scenario"] = f["P50"] * np.exp(np.where(active, eff, 0.0))
-    what = f"{NAMES[ind]} {base_level:.1f} → {base_level + shock:.1f} from {start}"
+    base_level = float(macro[ind].loc[w.last_actual])
+    shock = c2.number_input(
+        "Change in points", value=-3.0 if ind == "ISM_Manufacturing_PMI" else -5.0, step=0.5, format="%.1f"
+    )
+    start = c3.selectbox("From", months, format_func=w.label)
+    for period, label in [(RECENT, "if demand responds as in 2023–26"), (EARLY, "if it responds as in 2019–22")]:
+        scen[label] = SC.indicator_log_effect(f, el[period], ind, shock, base_level, start)
+    what = f"{NAMES[ind]} {base_level:.1f} → {base_level + shock:.1f} from {w.label(start)}"
+    how = (
+        "Each family's response is its year-over-year sensitivity at its strongest lead of 0–6 months, "
+        "estimated separately on 2019–22 and 2023–26; links weaker than |r| = 0.3 count as no effect. The "
+        "earlier half is dominated by the 2020–21 collapse and rebound, so it reacts more strongly. The two "
+        "estimates bound the scenario; neither is in the point forecast."
+    )
+elif kind == "EV adoption":
+    c1, c2, _ = st.columns([1, 1, 1.4], gap="medium")
+    shock = c1.number_input("Change in index points", value=-5.0, step=1.0, format="%.1f")
+    start = c2.selectbox("From", months, format_func=w.label)
+    coef = card.get("ev_coef_per_EVI_point", {})
+    scen["scenario"] = SC.ev_log_effect(f, coef, shock, start)
+    what = f"EV adoption index {shock:+.0f} points from {w.label(start)}"
+    how = (
+        f"Uses the forecast model's own fitted effect per index point: EV parts {coef.get('EV', 0):+.1%}, "
+        f"ICE parts {coef.get('ICE', 0):+.1%}, Universal parts none."
+    )
 else:
-    c1, c2 = st.columns([1.4, 2])
-    pi = c1.slider("Price increase on 1 January 2028 (%)", 0.0, 12.0, 4.0, 0.5,
-                   help="Announced in the events calendar as about 4.0%.")
     pb = card["prebuy_log_per_pct"]
-    d = pi - 4.0
-    adj = {"2027-11": pb["Nov"] * d, "2027-12": pb["Dec"] * d, "2028-01": pb["Jan"] * d, "2028-02": pb["Feb"] * d}
-    f["scenario"] = f["P50"] * np.exp(f["Date"].map(adj).fillna(0.0))
+    jan = next((m for m in months if m.endswith("-01") and m > months[0]), months[-1])
+    c1, c2 = st.columns([1, 1.4], gap="large")
+    pct = c1.slider(
+        f"Price increase on 1 January {jan[:4]} (%)",
+        0.0,
+        12.0,
+        4.0,
+        0.5,
+        help="Announced in the events calendar as about 4.0%.",
+    )
     with c2:
-        st.markdown(f"<div class='lede' style='margin-top:1.6rem'>Customers buy ahead in November–December and "
-                    f"order less in January–February, in proportion to the announced increase. Learned effect per "
-                    f"percentage point: Nov {pb['Nov'] * 100:+.1f}%, Dec {pb['Dec'] * 100:+.1f}%, "
-                    f"Jan {pb['Jan'] * 100:+.1f}%, Feb {pb['Feb'] * 100:+.1f}%.</div>", unsafe_allow_html=True)
-    how = "Uses the pre-buy effects learned from the 2019–2026 price increases (2% to 9%)."
-    what = f"1-January-2028 increase of {pi:.1f}% instead of 4.0%"
+        ui.note(
+            f"Customers buy ahead in November–December and order less in January–February, in proportion to "
+            f"the increase. Learned effect per percentage point: Nov {pb['Nov']:+.1%}, Dec {pb['Dec']:+.1%}, "
+            f"Jan {pb['Jan']:+.1%}, Feb {pb['Feb']:+.1%}."
+        )
+    scen["scenario"] = SC.price_log_effect(f, pb, pct, 4.0, jan)
+    what = f"{pct:.1f}% increase on 1 January {jan[:4]} instead of 4.0%"
+    how = "Uses the pre-buy effects the forecast model learned from the 2019–2026 price increases (2% to 9%)."
 
-a = f.groupby("Date")[["P50", "scenario"]].sum().reset_index()
+for name, eff in scen.items():
+    f[name] = f["P50"] * np.exp(eff)
+a = f.groupby("Date")[["P50", *scen]].sum().reset_index()
 a["dt"] = pd.to_datetime(a["Date"])
-delta = a["scenario"].sum() / a["P50"].sum() - 1
-ui.kpis([
-    ("Base forecast, 19 months", CH.fmt(a["P50"].sum()) + "<small>units</small>", "P50"),
-    ("Scenario", CH.fmt(a["scenario"].sum()) + "<small>units</small>", what),
-    ("Difference", f"{delta * 100:+.1f}%", f"{a['scenario'].sum() - a['P50'].sum():+,.0f} units"),
-])
+base = a["P50"].sum()
+tot = {n: a[n].sum() for n in scen}
+names = list(scen)
+if len(names) == 2:
+    lo, hi = sorted(tot.values())
+    ui.kpis(
+        [
+            (f"Base forecast, {w.months} months", CH.fmt(base) + "<small>units</small>", "P50"),
+            ("Scenario", f"{CH.fmt(lo)} – {CH.fmt(hi)}", what),
+            (
+                "Difference",
+                f"{lo / base - 1:+.1%} to {hi / base - 1:+.1%}",
+                f"{tot[names[0]] / base - 1:+.1%} {names[0]}",
+            ),
+        ]
+    )
+else:
+    d = tot[names[0]] - base
+    ui.kpis(
+        [
+            (f"Base forecast, {w.months} months", CH.fmt(base) + "<small>units</small>", "P50"),
+            ("Scenario", CH.fmt(tot[names[0]]) + "<small>units</small>", what),
+            ("Difference", f"{d / base:+.1%}", f"{d:+,.0f} units"),
+        ]
+    )
+
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=a["dt"], y=a["P50"], name="Base forecast", mode="lines",
-                         line=dict(color=T.FORECAST, width=2.2), hovertemplate="%{y:,.0f}<extra>base</extra>"))
-fig.add_trace(go.Scatter(x=a["dt"], y=a["scenario"], name="Scenario", mode="lines", fill="tonexty",
-                         fillcolor="rgba(98,80,214,0.12)", line=dict(color=T.SCENARIO, width=2.2, dash="dash"),
-                         hovertemplate="%{y:,.0f}<extra>scenario</extra>"))
-fig.update_layout(height=360, title="Monthly forecast, base and scenario")
+if len(names) == 2:
+    fig.add_trace(
+        go.Scatter(
+            x=a["dt"],
+            y=a[names[1]],
+            mode="lines",
+            name=names[1].capitalize(),
+            line=dict(color=T.SCENARIO, width=1.2, dash="dot"),
+            hovertemplate="%{y:,.0f}<extra>" + names[1] + "</extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=a["dt"],
+            y=a[names[0]],
+            mode="lines",
+            fill="tonexty",
+            name=names[0].capitalize(),
+            fillcolor="rgba(98,80,214,0.12)",
+            line=dict(color=T.SCENARIO, width=2, dash="dash"),
+            hovertemplate="%{y:,.0f}<extra>" + names[0] + "</extra>",
+        )
+    )
+else:
+    fig.add_trace(
+        go.Scatter(
+            x=a["dt"],
+            y=a[names[0]],
+            name="Scenario",
+            mode="lines",
+            line=dict(color=T.SCENARIO, width=2.2, dash="dash"),
+            hovertemplate="%{y:,.0f}<extra>scenario</extra>",
+        )
+    )
+fig.add_trace(
+    go.Scatter(
+        x=a["dt"],
+        y=a["P50"],
+        name="Base forecast",
+        mode="lines",
+        line=dict(color=T.FORECAST, width=2.2),
+        hovertemplate="%{y:,.0f}<extra>base</extra>",
+    )
+)
+fig.update_layout(height=340, title="Monthly forecast, base and scenario", xaxis=dict(type="date"))
 ui.chart(fig)
 
-g = f.groupby("Product_Family")[["P50", "scenario"]].sum()
-g["impact"] = g["scenario"] / g["P50"] - 1
-fig = CH.ranked_bars(g["impact"], "Impact by family over the 19 months", color=T.SCENARIO, signed=True,
-                     xfmt="+.0%", text=[f"{v:+.1%}" for v in g["impact"].sort_values()], hover="%{y}: %{x:+.1%}")
+g = f.groupby("Product_Family")[["P50", *names]].sum()
+imp = g[names].div(g["P50"], axis=0) - 1
+imp = imp.loc[imp.min(axis=1).sort_values(ascending=False).index]
+if len(names) == 2:
+    fig = go.Figure()
+    for fam, r in imp.iterrows():
+        fig.add_trace(
+            go.Scatter(
+                x=[r[names[0]], r[names[1]]],
+                y=[fam, fam],
+                mode="lines",
+                line=dict(color=T.tint(T.SCENARIO, 0.6), width=6),
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+    for n, sym in zip(names, ["circle", "circle-open"]):
+        fig.add_trace(
+            go.Scatter(
+                x=imp[n],
+                y=imp.index,
+                mode="markers",
+                name=n,
+                marker=dict(size=11, color=T.SCENARIO, symbol=sym, line=dict(width=2)),
+                hovertemplate="%{y}: %{x:+.1%}<extra>" + n + "</extra>",
+            )
+        )
+    lim = max(imp.abs().max().max() * 1.25, 0.01)
+    fig.add_vline(x=0, line=dict(color=T.INK2, width=1))
+    fig.update_layout(
+        title="Impact by family",
+        height=70 + 34 * len(imp),
+        hovermode="closest",
+        xaxis=dict(
+            tickformat="+.0%",
+            range=[-lim, lim * 0.4 if imp.max().max() <= 0 else lim],
+            showgrid=True,
+            gridcolor=T.GRID,
+            showspikes=False,
+        ),
+        yaxis=dict(ticksuffix="  ", autorange="reversed"),
+    )
+else:
+    fig = CH.ranked_bars(
+        imp[names[0]],
+        "Impact by family",
+        color=T.SCENARIO,
+        signed=True,
+        xfmt="+.0%",
+        text=[f"{v:+.1%}" for v in imp[names[0]].sort_values()],
+        hover="%{y}: %{x:+.1%}",
+    )
 ui.chart(fig)
 ui.note(how)

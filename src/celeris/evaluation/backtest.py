@@ -9,6 +9,7 @@ cleaned order quantity. Missing rows are not scored.
 A model is anything implementing ``models.base.Forecaster``; ``make_model`` must return a fresh,
 unfitted instance (it is called once per origin).
 """
+
 from __future__ import annotations
 
 from typing import Callable
@@ -47,8 +48,15 @@ def make_fold(panel: pd.DataFrame, origin: str, horizon: int = HORIZON):
     return hist, fut
 
 
-def run(make_model: Callable, panel: pd.DataFrame, ctx, origins=ORIGINS, horizon: int = HORIZON,
-        name: str = "model", verbose: bool = True) -> pd.DataFrame:
+def run(
+    make_model: Callable,
+    panel: pd.DataFrame,
+    ctx,
+    origins=ORIGINS,
+    horizon: int = HORIZON,
+    name: str = "model",
+    verbose: bool = True,
+) -> pd.DataFrame:
     """Row-level results for all folds: origin, keys, truth, pred (+ pred_<member> for ensembles)."""
     out = []
     for o in origins:
@@ -63,8 +71,9 @@ def run(make_model: Callable, panel: pd.DataFrame, ctx, origins=ORIGINS, horizon
         res["origin"] = o
         out.append(res)
         if verbose:
-            print(f"  {name} @ {o}: WAPE {wape(res.truth, pred):.4f}  bias {bias(res.truth, pred):+.4f}  "
-                  f"rows {len(res)}")
+            print(
+                f"  {name} @ {o}: WAPE {wape(res.truth, pred):.4f}  bias {bias(res.truth, pred):+.4f}  rows {len(res)}"
+            )
     res = pd.concat(out, ignore_index=True)
     if verbose:
         print(f"  {name} overall WAPE {wape(res.truth, res.pred):.4f}")
@@ -73,13 +82,22 @@ def run(make_model: Callable, panel: pd.DataFrame, ctx, origins=ORIGINS, horizon
 
 def metrics(res: pd.DataFrame, col: str = "pred") -> dict:
     y, f = res["truth"].to_numpy(), res[col].to_numpy()
-    return {"wape": wape(y, f), "bias": bias(y, f), "rows": int(len(res)),
-            "by_origin": {o: {"wape": wape(d.truth, d[col]), "bias": bias(d.truth, d[col])}
-                          for o, d in res.groupby("origin")}}
+    return {
+        "wape": wape(y, f),
+        "bias": bias(y, f),
+        "rows": int(len(res)),
+        "by_origin": {
+            o: {"wape": wape(d.truth, d[col]), "bias": bias(d.truth, d[col])} for o, d in res.groupby("origin")
+        },
+    }
 
 
 def summary(res: pd.DataFrame, by: str | list[str], col: str = "pred") -> pd.DataFrame:
     g = res.groupby(by)
-    return pd.DataFrame({"wape": g.apply(lambda d: wape(d.truth, d[col])),
-                         "bias": g.apply(lambda d: bias(d.truth, d[col])),
-                         "volume": g["truth"].sum()})
+    return pd.DataFrame(
+        {
+            "wape": g.apply(lambda d: wape(d.truth, d[col])),
+            "bias": g.apply(lambda d: bias(d.truth, d[col])),
+            "volume": g["truth"].sum(),
+        }
+    )

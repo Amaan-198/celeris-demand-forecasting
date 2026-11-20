@@ -1,67 +1,60 @@
-import numpy as np
-import pandas as pd
 import streamlit as st
 
 import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.planning import exceptions as EX
 
-h = D.apply(D.history())
-f = D.apply(D.forecast())
-reg = D.apply(D.register())
-key = ["SKU_ID", "Region"]
+w = D.window()
+table, ex = EX.exception_list(D.apply(D.history()), D.apply(D.forecast()), D.apply(D.register()), w)
+if table.empty:
+    st.info("No forecast for this selection. Clear a filter to see more series.")
+    st.stop()
 
-run = h[h["Date"] >= "2025-11"].groupby(key)["Demand"].mean()   # months on record (new SKUs have fewer)
-fc = f.groupby(key).agg(fc=("P50", "sum"), customer=("Customer_Name", "first"), channel=("Sales_Channel", "first"),
-                        family=("Product_Family", "first"), lost=("lost_account", "any"), new=("new_series", "any"),
-                        eol=("after_eol", "any"), event=("customer_event", "any"))
-fc["fc_month"] = fc["fc"] / 19
-x = fc.join(run.rename("run_rate"))
-x["change"] = x["fc_month"] / x["run_rate"] - 1
-recent_cycle = reg[(reg["type"] == "ordering_cycle_change") & (reg["Date_From"] >= "2026-05")].set_index(key).index
-switch = reg[(reg["type"] == "customer_switch") & (reg["Date_From"] >= "2025-11")].set_index(key).index
-oneoff = reg[(reg["type"] == "one_off_order") & (reg["Date_From"] >= "2025-11")].groupby(key).size()
+ui.kpis(
+    [
+        ("Series to review", f"{len(ex):,}", f"of {len(table):,} in this selection", True),
+        (
+            "Units at stake",
+            f"{ex['at_stake'].sum():,.0f}",
+            f"gap between forecast and recent run-rate, {w.months} months",
+        ),
+        ("Lost accounts", f"{int(table[EX.LOST].sum())}", "forecast set to zero"),
+        ("Large moves", f"{int((table[EX.UP] | table[EX.DOWN]).sum())}", "forecast ±30% vs the last 12 months"),
+    ]
+)
 
-RULES = {
-    "Lost account, forecast set to zero": x["lost"],
-    "New launch without history": x["new"],
-    "End of life in the window": x["eol"],
-    "Customer event in the window": x["event"],
-    "Ordering cycle changed in the last 6 months": x.index.isin(recent_cycle),
-    "Customer changed in the last 12 months": x.index.isin(switch),
-    "One-off order in the last 12 months": x.index.isin(oneoff.index),
-    "Forecast at least 30% above recent demand": (x["change"] >= 0.3) & ~x["new"],
-    "Forecast at least 30% below recent demand": (x["change"] <= -0.3) & ~x["lost"] & ~x["eol"],
-}
-flags = pd.DataFrame({k: np.asarray(v, bool) for k, v in RULES.items()}, index=x.index)
-x["reasons"] = flags.apply(lambda r: "; ".join(c for c in flags.columns if r[c]), axis=1)
-x["at_stake"] = (x["fc"] - x["run_rate"].fillna(0) * 19).abs()
-ex = x[flags.any(axis=1)].sort_values("at_stake", ascending=False)
-
-ui.kpis([
-    ("Series to review", f"{len(ex):,}", f"of {len(x):,} in this selection", True),
-    ("Units at stake", f"{ex['at_stake'].sum():,.0f}", "gap between forecast and recent run-rate, 19 months"),
-    ("Lost accounts", f"{int(flags.iloc[:, 0].sum())}", "forecast set to zero"),
-    ("Large moves", f"{int((flags.iloc[:, -2] | flags.iloc[:, -1]).sum())}", "forecast ±30% vs the last 12 months"),
-])
-
-cnt = flags.loc[ex.index].sum()
+cnt = table.loc[ex.index, EX.RULES].sum()
 cnt = cnt[cnt > 0].astype(int)
-ui.chart(CH.ranked_bars(cnt, "Why series are flagged", color=T.AMBER, hover="%{y}: %{x:,} series"))
+event = ui.chart(
+    CH.ranked_bars(cnt, "Why series are flagged", color=T.AMBER, hover="%{y}: %{x:,} series"),
+    key="reasons",
+    select=True,
+)
+picked = sorted({p["y"] for p in (event.selection.points if event else [])})
+view = ex if not picked else ex[table.loc[ex.index, picked].any(axis=1)]
+ui.note(
+    f"Showing the {len(view):,} series flagged for: {'; '.join(picked).lower()}. Double-click the chart to show all."
+    if picked
+    else "Click a bar to list only those series. Largest units at stake first."
+)
 
-pick = st.pills("Filter by reason", list(cnt.sort_values(ascending=False).index), selection_mode="multi")
-view = ex if not pick else ex[flags.loc[ex.index, pick].any(axis=1)]
-out = view.reset_index()[["SKU_ID", "Region", "customer", "channel", "family", "run_rate", "fc_month", "change",
-                          "at_stake", "reasons"]]
+out = view.reset_index()[
+    ["SKU_ID", "Region", "customer", "at_stake", "change", "run_rate", "fc_month", "reasons", "family", "channel"]
+]
 out["change"] = out["change"] * 100
-ui.table(out, 14,
-             column_config={"SKU_ID": "SKU", "Region": "region",
-                            "run_rate": st.column_config.NumberColumn("monthly, last 12 months", format="%.1f"),
-                            "fc_month": st.column_config.NumberColumn("monthly, forecast", format="%.1f"),
-                            "change": st.column_config.NumberColumn("change", format="%+.0f%%"),
-                            "at_stake": st.column_config.NumberColumn("units at stake", format="%d"),
-                            "reasons": st.column_config.TextColumn("why", width=420)},
-             column_order=["SKU_ID", "Region", "customer", "reasons", "run_rate", "fc_month", "change", "at_stake",
-                           "channel", "family"])
-st.download_button("Download the list (CSV)", out.to_csv(index=False).encode(), "planner_exceptions.csv", "text/csv")
+ui.table(
+    out,
+    14,
+    column_config={
+        "SKU_ID": "SKU",
+        "Region": "region",
+        "reasons": st.column_config.TextColumn("why", width=380),
+        "run_rate": st.column_config.NumberColumn("last 12 months, per month", format="%.1f"),
+        "fc_month": st.column_config.NumberColumn("forecast, per month", format="%.1f"),
+        "change": st.column_config.NumberColumn("change", format="%+.0f%%"),
+        "at_stake": st.column_config.NumberColumn("units at stake", format="localized"),
+    },
+)
+st.download_button("Download this list (CSV)", out.to_csv(index=False).encode(), "planner_exceptions.csv", "text/csv")

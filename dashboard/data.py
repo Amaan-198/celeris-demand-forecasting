@@ -3,6 +3,7 @@
 Everything shown in the dashboard is read from files written by
 ``python -m celeris.pipeline`` - nothing is typed in by hand.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,11 +12,18 @@ import pandas as pd
 import streamlit as st
 
 from celeris import artifacts as A
+from celeris.planning.window import Window
 
 ROOT = Path(__file__).resolve().parents[1]
+KEY = ["SKU_ID", "Region"]
 FILTERS = ["Product_Family", "SKU_ID", "Region", "Sales_Channel", "Customer_Name"]
-LABELS = {"Product_Family": "Family", "SKU_ID": "SKU", "Region": "Region",
-          "Sales_Channel": "Channel", "Customer_Name": "Customer"}
+LABELS = {
+    "Product_Family": "Family",
+    "SKU_ID": "SKU",
+    "Region": "Region",
+    "Sales_Channel": "Channel",
+    "Customer_Name": "Customer",
+}
 NEEDED = ["panel", "train_clean", "forecast_detailed", "backtest_rows", "anomaly_register", "leadlag"]
 
 
@@ -35,7 +43,7 @@ def _load(name: str, version: int):
     return A.load(name)
 
 
-def _version(*names: str) -> tuple:
+def version(*names: str) -> tuple:
     """Cache key for values derived from several artifacts."""
     return tuple(A.path(n).stat().st_mtime_ns if A.path(n).exists() else 0 for n in names)
 
@@ -46,7 +54,7 @@ def sku_master() -> pd.DataFrame:
 
 def history() -> pd.DataFrame:
     """Clean history, one row per Date x SKU x Region (missing rows excluded)."""
-    return _history(_version("panel", "train_clean"))
+    return _history(version("panel", "train_clean"))
 
 
 @st.cache_data(show_spinner="Loading history ...", max_entries=2)
@@ -59,9 +67,24 @@ def _history(version: tuple) -> pd.DataFrame:
     h["Demand"] = h["Requested_Units"].where(h["stockout"], h["y"])
     h["Lost_Sales"] = (h["Demand"] - h["Units_Sold"]).clip(lower=0).where(h["stockout"], 0)
     h["Powertrain"] = h["Powertrain_Application"]
-    keep = ["Date", "SKU_ID", "Region", "Customer_Name", "Sales_Channel", "Product_Family",
-            "Powertrain", "Units_Sold", "Demand", "Lost_Sales", "stockout", "Revenue_USD",
-            "Unit_Price_USD", "regime", "Launch_Date", "EOL_Date"]
+    keep = [
+        "Date",
+        "SKU_ID",
+        "Region",
+        "Customer_Name",
+        "Sales_Channel",
+        "Product_Family",
+        "Powertrain",
+        "Units_Sold",
+        "Demand",
+        "Lost_Sales",
+        "stockout",
+        "Revenue_USD",
+        "Unit_Price_USD",
+        "regime",
+        "Launch_Date",
+        "EOL_Date",
+    ]
     return h[keep].reset_index(drop=True)
 
 
@@ -69,24 +92,33 @@ def forecast() -> pd.DataFrame:
     return load("forecast_detailed")
 
 
+def window() -> Window:
+    """The forecast window (first to last forecast month), from the forecast itself."""
+    f = forecast()
+    return Window(f["Date"].min(), f["Date"].max())
+
+
 def model_card() -> dict:
     return load("model_card")
 
 
 def backtest() -> tuple[pd.DataFrame, dict]:
-    return _backtest(_version("backtest_rows", "backtest_metrics", "panel", "train_clean"))
+    return _backtest(version("backtest_rows", "backtest_metrics", "panel", "train_clean"))
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
 def _backtest(version: tuple) -> tuple[pd.DataFrame, dict]:
     rows = load("backtest_rows")
-    meta = (history().drop_duplicates(["SKU_ID", "Region"], keep="last")
-            .set_index(["SKU_ID", "Region"])[["Customer_Name", "Sales_Channel"]])
+    meta = (
+        history()
+        .drop_duplicates(["SKU_ID", "Region"], keep="last")
+        .set_index(["SKU_ID", "Region"])[["Customer_Name", "Sales_Channel"]]
+    )
     return rows.join(meta, on=["SKU_ID", "Region"]), load("backtest_metrics")
 
 
 def register() -> pd.DataFrame:
-    return _register(_version("anomaly_register", "sku_master", "panel", "train_clean"))
+    return _register(version("anomaly_register", "sku_master", "panel", "train_clean"))
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
@@ -102,10 +134,19 @@ def dq_report() -> dict:
     return load("dq_report")
 
 
-@st.cache_data(show_spinner=False)
+def raw_train() -> pd.DataFrame:
+    """The raw extract as delivered (all columns as text)."""
+    return _raw_train(version("train_raw"))
+
+
+@st.cache_data(show_spinner=False, max_entries=1)
+def _raw_train(version: tuple) -> pd.DataFrame:
+    return pd.read_csv(A.path("train_raw"), dtype=str)
+
+
 def raw_train_profile() -> dict:
     """Before-cleaning profile of the raw extract (label variants, formats, dups)."""
-    raw = pd.read_csv(A.path("train_raw"), dtype=str)
+    raw = raw_train()
     out = {"rows": len(raw), "columns": {}}
     for c in ["Region", "Sales_Channel", "Customer_Name", "SKU_ID", "Date"]:
         out["columns"][c] = {"distinct": int(raw[c].nunique()), "missing": int(raw[c].isna().sum())}
@@ -135,11 +176,19 @@ def stockouts() -> pd.DataFrame:
     return load("stockouts_clean")
 
 
+def stockouts_with_meta() -> pd.DataFrame:
+    """Stockout records with family, customer and channel, so the shared filters apply."""
+    s = stockouts().copy()
+    s["Product_Family"] = s["SKU_ID"].map(sku_master().set_index("SKU_ID")["Product_Family"])
+    meta = history().drop_duplicates(KEY, keep="last").set_index(KEY)[["Customer_Name", "Sales_Channel"]]
+    return s.join(meta, on=KEY)
+
+
 # ------------------------------------------------------------------ shared filters
 def _options(col: str) -> list[str]:
     h, f = history(), forecast()
     base = pd.concat([h[FILTERS], f[FILTERS]])
-    for c in FILTERS:                         # cascade: earlier filters narrow later ones
+    for c in FILTERS:  # cascade: earlier filters narrow later ones
         if c == col:
             break
         sel = st.session_state.get(f"f_{c}") or []
@@ -148,8 +197,13 @@ def _options(col: str) -> list[str]:
     return sorted(base[col].dropna().unique())
 
 
-PLACEHOLDER = {"Product_Family": "All families", "SKU_ID": "All SKUs", "Region": "All regions",
-               "Sales_Channel": "All channels", "Customer_Name": "All customers"}
+PLACEHOLDER = {
+    "Product_Family": "All families",
+    "SKU_ID": "All SKUs",
+    "Region": "All regions",
+    "Sales_Channel": "All channels",
+    "Customer_Name": "All customers",
+}
 
 
 def filter_bar() -> None:
@@ -183,5 +237,4 @@ def filter_caption() -> str:
     act = {LABELS[c]: v for c, v in active_filters().items() if v}
     if not act:
         return "All series"
-    return " · ".join(f"{k}: {', '.join(v[:3])}{' +' + str(len(v) - 3) if len(v) > 3 else ''}"
-                      for k, v in act.items())
+    return " · ".join(f"{k}: {', '.join(v[:3])}{' +' + str(len(v) - 3) if len(v) > 3 else ''}" for k, v in act.items())

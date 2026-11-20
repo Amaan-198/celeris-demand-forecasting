@@ -10,11 +10,13 @@ leadlag_mom.csv         same with month-over-month changes, 2022+ (post-COVID, s
 leadlag_stability.csv   best lag / corr per family x indicator in 2019-22 vs 2023-26
 ev_shift.csv            demand share and index by powertrain per year
 ev_index.csv            monthly EV / ICE demand relative to Universal vs the EV adoption index
-elasticities.json       per-family response to each indicator at its best lag (what-if)
+elasticities.json       per-family response to each indicator at its best 0-6 month lead,
+                        full history and each half (what-if ranges)
 
 Why year-over-year changes: demand and most indicators trend; correlating levels finds
 spurious relationships. 12-month log changes remove both trend and seasonality.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,14 +24,22 @@ import json
 import numpy as np
 import pandas as pd
 
-from ..models import baselines as BL
 from ..data import panel as P
+from ..models import baselines as BL
 
 KEY = ["SKU_ID", "Region"]
-INDICATORS = ["ISM_Manufacturing_PMI", "Auto_Production_YoY_Pct", "Vehicle_Inventory_Days",
-              "Raw_Material_Cost_Index", "New_Vehicle_Orders_Index", "Industrial_Util_Rate_Pct",
-              "Fuel_Price_Index", "EV_Adoption_Index"]
-LEVEL_IND = {"Auto_Production_YoY_Pct"}   # already a growth rate: use 12-month difference
+INDICATORS = [
+    "ISM_Manufacturing_PMI",
+    "Auto_Production_YoY_Pct",
+    "Vehicle_Inventory_Days",
+    "Raw_Material_Cost_Index",
+    "New_Vehicle_Orders_Index",
+    "Industrial_Util_Rate_Pct",
+    "Fuel_Price_Index",
+    "EV_Adoption_Index",
+]
+LEVEL_IND = {"Auto_Production_YoY_Pct"}  # already a growth rate: use 12-month difference
+PERIODS = {"2019-2022": ("2019-01", "2022-12"), "2023-2026": ("2023-01", "2026-10")}
 
 
 def feature_table(panel: pd.DataFrame) -> pd.DataFrame:
@@ -39,19 +49,46 @@ def feature_table(panel: pd.DataFrame) -> pd.DataFrame:
     p["month"] = p["t"] % 12 + 1
     p["quarter"] = (p["month"] - 1) // 3 + 1
     p["year"] = 2019 + p["t"] // 12
-    for l in (1, 2, 3, 12):
-        p[f"lag_{l}"] = g.shift(l)
+    for lag in (1, 2, 3, 12):
+        p[f"lag_{lag}"] = g.shift(lag)
     for w in (3, 6, 12):
         p[f"roll_mean_{w}"] = g.transform(lambda s: s.shift(1).rolling(w, min_periods=1).mean())
     p["roll_std_12"] = g.transform(lambda s: s.shift(1).rolling(12, min_periods=3).std())
-    p["zero_share_12"] = (p["demand"] == 0).astype(float).where(p["demand"].notna()) \
-        .groupby([p["SKU_ID"], p["Region"]]).transform(lambda s: s.shift(1).rolling(12, min_periods=3).mean())
+    p["zero_share_12"] = (
+        (p["demand"] == 0)
+        .astype(float)
+        .where(p["demand"].notna())
+        .groupby([p["SKU_ID"], p["Region"]])
+        .transform(lambda s: s.shift(1).rolling(12, min_periods=3).mean())
+    )
     p["months_since_order"] = p.groupby(KEY)["demand"].transform(
-        lambda s: s.gt(0).cumsum().pipe(lambda c: c.groupby(c).cumcount()))
-    cols = ["Date", *KEY, "Customer_Name", "Sales_Channel", "Product_Family", "demand", "y",
-            "stockout", "regime", "on", "month", "quarter", "year", "lag_1", "lag_2", "lag_3",
-            "lag_12", "roll_mean_3", "roll_mean_6", "roll_mean_12", "roll_std_12",
-            "zero_share_12", "months_since_order"]
+        lambda s: s.gt(0).cumsum().pipe(lambda c: c.groupby(c).cumcount())
+    )
+    cols = [
+        "Date",
+        *KEY,
+        "Customer_Name",
+        "Sales_Channel",
+        "Product_Family",
+        "demand",
+        "y",
+        "stockout",
+        "regime",
+        "on",
+        "month",
+        "quarter",
+        "year",
+        "lag_1",
+        "lag_2",
+        "lag_3",
+        "lag_12",
+        "roll_mean_3",
+        "roll_mean_6",
+        "roll_mean_12",
+        "roll_std_12",
+        "zero_share_12",
+        "months_since_order",
+    ]
     return p[cols]
 
 
@@ -85,15 +122,16 @@ def family_index(latent: pd.DataFrame, panel: pd.DataFrame) -> pd.DataFrame:
     return idx
 
 
-def leadlag(idx: pd.DataFrame, macro: pd.DataFrame, max_lag: int = 12,
-            period: tuple[str, str] | None = None, mode: str = "yoy") -> pd.DataFrame:
+def leadlag(
+    idx: pd.DataFrame, macro: pd.DataFrame, max_lag: int = 12, period: tuple[str, str] | None = None, mode: str = "yoy"
+) -> pd.DataFrame:
     """mode 'yoy': 12-month changes (captures the big cycles, COVID-dominated);
     mode 'mom': 1-month changes (tests month-to-month lead/lag; stricter)."""
     m = macro.set_index("Date")[INDICATORS]
     d = 12 if mode == "yoy" else 1
     rows = []
     for fam in idx.columns:
-        y = idx[fam] - idx[fam].shift(d)           # index is already in logs
+        y = idx[fam] - idx[fam].shift(d)  # index is already in logs
         for ind in INDICATORS:
             x = m[ind] - m[ind].shift(d) if ind in LEVEL_IND else np.log(m[ind]).diff(d)
             for lag in range(max_lag + 1):
@@ -115,8 +153,7 @@ def best_lags(ll: pd.DataFrame) -> pd.DataFrame:
 
 
 def ev_shift(panel: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
-    p = panel.assign(demand=panel["Requested_Units"].where(panel["stockout"], panel["y"]),
-                     year=2019 + panel["t"] // 12)
+    p = panel.assign(demand=panel["Requested_Units"].where(panel["stockout"], panel["y"]), year=2019 + panel["t"] // 12)
     a = p.groupby(["year", "Powertrain_Application"])["demand"].sum().unstack()
     share = a.div(a.sum(1), axis=0).add_suffix("_share")
     evi = macro.assign(year=macro["Year"]).groupby("year")["EV_Adoption_Index"].mean()
@@ -132,8 +169,9 @@ def ev_index(latent: pd.DataFrame, panel: pd.DataFrame, macro: pd.DataFrame) -> 
     d["ly"] = np.log(d["latent"])
     d["r"] = d["ly"] - d.groupby(KEY)["ly"].transform("mean")
     idx = d.groupby(["pt", "t"])["r"].mean().unstack(0)
-    out = pd.DataFrame({"EV_vs_Universal": idx["EV"] - idx["Universal"],
-                        "ICE_vs_Universal": idx["ICE"] - idx["Universal"]})
+    out = pd.DataFrame(
+        {"EV_vs_Universal": idx["EV"] - idx["Universal"], "ICE_vs_Universal": idx["ICE"] - idx["Universal"]}
+    )
     out = out[out.index >= 24]
     out["Date"] = P.index_to_month(out.index.to_numpy())
     return out.merge(macro[["Date", "EV_Adoption_Index"]], on="Date")
@@ -151,19 +189,31 @@ def build(panel: pd.DataFrame, latent: pd.DataFrame, macro: pd.DataFrame, out_di
     mom = leadlag(idx, macro, max_lag=9, period=("2022-01", "2026-10"), mode="mom")
     mom.to_csv(out_dir / "leadlag_mom.csv", index=False)
     stab = []
-    for name, per in {"2019-2022": ("2019-01", "2022-12"), "2023-2026": ("2023-01", "2026-10")}.items():
+    for name, per in PERIODS.items():
         stab.append(best_lags(leadlag(idx, macro, period=per)).assign(period=name))
     stab = pd.concat(stab)
     stab.to_csv(out_dir / "leadlag_stability.csv", index=False)
     ev = ev_shift(panel, macro)
     ev.to_csv(out_dir / "ev_shift.csv", index=False)
     ev_index(latent, panel, macro).to_csv(out_dir / "ev_index.csv", index=False)
+
     # scenario elasticities: leads of 0-6 months only. On 12-month changes, lags near 12 mirror
-    # the previous year (base effect) and produce spurious negative links.
-    bl = best_lags(ll[ll["lag"] <= 6])
-    el = {f: {r.indicator: {"lag": int(r.lag), "corr": float(r.corr), "slope": float(r.slope)}
-              for r in g.itertuples()} for f, g in bl.groupby("Product_Family")}
+    # the previous year (base effect) and produce spurious negative links. Estimated on the full
+    # history and on each half, because the halves disagree (the 2020-21 swing dominates the
+    # first): scenarios report the two halves as a range rather than one number.
+    def elastic(lagged: pd.DataFrame) -> dict:
+        b = best_lags(lagged[lagged["lag"] <= 6])
+        return {
+            f: {
+                r.indicator: {"lag": int(r.lag), "corr": float(r.corr), "slope": float(r.slope)} for r in g.itertuples()
+            }
+            for f, g in b.groupby("Product_Family")
+        }
+
+    el = {"full": elastic(ll)}
+    for name, per in PERIODS.items():
+        el[name] = elastic(leadlag(idx, macro, period=per))
     (out_dir / "elasticities.json").write_text(json.dumps(el, indent=2))
-    piv = stab.pivot_table(index=["Product_Family", "indicator"], columns="period",
-                           values=["lag", "corr"])
+    bl = best_lags(ll[ll["lag"] <= 6])
+    piv = stab.pivot_table(index=["Product_Family", "indicator"], columns="period", values=["lag", "corr"])
     return {"classes": ic["sbc_class"].value_counts().to_dict(), "best": bl, "stability": piv}

@@ -10,6 +10,7 @@
   family's monthly demand index, using only data up to the origin.
 * EV / ICE: relative demand moves linearly with the EV adoption index.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -20,8 +21,18 @@ import pandas as pd
 from ..data import panel as P
 
 KEY = ["SKU_ID", "Region"]
-PRICE_INCREASE = {2019: 2.0, 2020: 2.0, 2021: 2.5, 2022: 5.0, 2023: 9.0, 2024: 4.5,
-                  2025: 3.7, 2026: 3.7, 2027: 4.5, 2028: 4.0}
+PRICE_INCREASE = {
+    2019: 2.0,
+    2020: 2.0,
+    2021: 2.5,
+    2022: 5.0,
+    2023: 9.0,
+    2024: 4.5,
+    2025: 3.7,
+    2026: 3.7,
+    2027: 4.5,
+    2028: 4.0,
+}
 EVI = "EV_Adoption_Index"
 
 
@@ -32,8 +43,14 @@ def prebuy_features(t: np.ndarray) -> np.ndarray:
     moy = t % 12 + 1
     nxt = np.array([PRICE_INCREASE.get(y + 1, 0.0) for y in year])
     cur = np.array([PRICE_INCREASE.get(y, 0.0) for y in year])
-    return np.column_stack([np.where(moy == 11, nxt, 0), np.where(moy == 12, nxt, 0),
-                            np.where(moy == 1, cur, 0), np.where(moy == 2, cur, 0)])
+    return np.column_stack(
+        [
+            np.where(moy == 11, nxt, 0),
+            np.where(moy == 12, nxt, 0),
+            np.where(moy == 1, cur, 0),
+            np.where(moy == 2, cur, 0),
+        ]
+    )
 
 
 def macro_table(macro: pd.DataFrame) -> pd.DataFrame:
@@ -44,16 +61,16 @@ def macro_table(macro: pd.DataFrame) -> pd.DataFrame:
 
 @dataclass
 class DriverConfig:
-    fit_window: int = 72          # months of history used for fitting
+    fit_window: int = 72  # months of history used for fitting
     exclude_years: tuple = (2020,)
     max_vars: int = 3
     max_lag: int = 6
-    min_gain: float = 0.02        # stop adding drivers if SSE improves < 2%
+    min_gain: float = 0.02  # stop adding drivers if SSE improves < 2%
     season: bool = True
     prebuy: bool = True
     macro: bool = True
     ev: bool = True
-    candidates: tuple | None = None   # restrict indicators (None = all except EVI)
+    candidates: tuple | None = None  # restrict indicators (None = all except EVI)
 
 
 @dataclass
@@ -62,9 +79,9 @@ class DriverModel:
     macro: pd.DataFrame
     season: np.ndarray = field(default_factory=lambda: np.zeros(12))
     prebuy: np.ndarray = field(default_factory=lambda: np.zeros(4))
-    fam_terms: dict = field(default_factory=dict)      # fam -> (intercept, [(ind, lag, coef)])
-    ev_coef: dict = field(default_factory=dict)        # powertrain -> coef on EVI
-    fam_index: pd.DataFrame | None = None              # diagnostics
+    fam_terms: dict = field(default_factory=dict)  # fam -> (intercept, [(ind, lag, coef)])
+    ev_coef: dict = field(default_factory=dict)  # powertrain -> coef on EVI
+    fam_index: pd.DataFrame | None = None  # diagnostics
 
     # ---------------------------------------------------------------- prediction
     def log_effect(self, fam: str, powertrain: str, t: np.ndarray) -> np.ndarray:
@@ -86,7 +103,7 @@ class DriverModel:
     def _select(self, y: np.ndarray, T: np.ndarray, base: np.ndarray) -> list:
         cfg = self.cfg
         inds = cfg.candidates or [c for c in self.macro.columns if c != EVI]
-        cands = [(c, l) for c in inds for l in range(cfg.max_lag + 1)]
+        cands = [(c, lag) for c in inds for lag in range(cfg.max_lag + 1)]
         cols = {c: self.macro[c[0]].reindex(T - c[1]).to_numpy() for c in cands}
 
         def sse(sel):
@@ -139,18 +156,18 @@ class DriverModel:
             pre = prebuy_features(T) if cfg.prebuy else np.zeros((len(T), 0))
             # shared season + prebuy from the all-family mean (with its own drivers)
             allm = idx.mean(axis=1).to_numpy()
-            base = np.column_stack([seas, pre, np.ones(len(T))]) if cfg.season else \
-                np.column_stack([pre, np.ones(len(T))])
+            base = (
+                np.column_stack([seas, pre, np.ones(len(T))]) if cfg.season else np.column_stack([pre, np.ones(len(T))])
+            )
             if selected is None:
                 sel_all = self._select(allm, T, base) if cfg.macro else []
-            Xa = np.column_stack([base] + [self.macro[c].reindex(T - l).to_numpy() for c, l in sel_all])
+            Xa = np.column_stack([base] + [self.macro[c].reindex(T - lag).to_numpy() for c, lag in sel_all])
             ok = ~np.isnan(Xa).any(1)
             ba = np.linalg.lstsq(Xa[ok], allm[ok], rcond=None)[0]
             ns = seas.shape[1]
             self.season = (ba[:12] - ba[:12].mean()) if cfg.season else np.zeros(12)
-            self.prebuy = ba[ns:ns + 4] if cfg.prebuy else np.zeros(4)
-            cal = (self.season[T % 12] if cfg.season else 0) + \
-                  (prebuy_features(T) @ self.prebuy if cfg.prebuy else 0)
+            self.prebuy = ba[ns : ns + 4] if cfg.prebuy else np.zeros(4)
+            cal = (self.season[T % 12] if cfg.season else 0) + (prebuy_features(T) @ self.prebuy if cfg.prebuy else 0)
             # per-family drivers on the calendar-adjusted index
             if selected is None:
                 selected = {}
@@ -161,10 +178,10 @@ class DriverModel:
                 if fam not in selected:
                     selected[fam] = self._select(y, T, b0) if cfg.macro else []
                 sel = selected[fam]
-                X = np.column_stack([b0] + [self.macro[c].reindex(T - l).to_numpy() for c, l in sel])
+                X = np.column_stack([b0] + [self.macro[c].reindex(T - lag).to_numpy() for c, lag in sel])
                 ok = ~np.isnan(X).any(1) & ~np.isnan(y)
                 b = np.linalg.lstsq(X[ok], y[ok], rcond=None)[0]
-                self.fam_terms[fam] = (b[0], [(c, l, float(bb)) for (c, l), bb in zip(sel, b[1:])])
+                self.fam_terms[fam] = (b[0], [(c, lag, float(bb)) for (c, lag), bb in zip(sel, b[1:])])
             # calendar + family drivers (EV term handled separately via ``e``)
             h = np.zeros(len(d))
             for fam, gidx in d.groupby("Product_Family").indices.items():

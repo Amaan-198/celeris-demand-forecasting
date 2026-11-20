@@ -15,78 +15,150 @@ card = D.model_card()
 
 pairs = sk[sk["Replaces_SKU"].notna()][["SKU_ID", "Replaces_SKU", "Launch_Date"]].copy()
 pairs["EOL_old"] = pairs["Replaces_SKU"].map(sk.set_index("SKU_ID")["EOL_Date"])
-pairs["future"] = pairs["Launch_Date"] >= "2026-11"
+w = D.window()
+pairs["future"] = pairs["Launch_Date"] >= w.start
 pairs = pairs.sort_values(["future", "Launch_Date"], ascending=[False, False])
 ramp = np.exp(np.array(card["launch_ramp_log"]))
 fade = np.exp(np.array(card["eol_fade_log"]))
 fut = pairs[pairs["future"]]
 new_units = f[f["SKU_ID"].isin(fut["SKU_ID"])]["P50"].sum()
-eol_skus = sk[sk["EOL_Date"].between("2026-11", "2028-05")]["SKU_ID"]
+eol_skus = sk[sk["EOL_Date"].between(w.start, w.end)]["SKU_ID"]
 mature = int(np.argmax(ramp > 0.95)) if (ramp > 0.95).any() else len(ramp)
 
-ui.kpis([
-    ("Launches in the forecast window", f"{len(fut)}",
-     ", ".join(f"{r.SKU_ID} ({r.Launch_Date})" for r in fut.sort_values("Launch_Date").itertuples())),
-    ("End-of-life in the window", f"{len(eol_skus)}", ", ".join(eol_skus)),
-    ("Forecast units from launches", CH.fmt(new_units), "no history; regional prior × learned ramp", True),
-    ("Months to reach mature volume", f"{mature}", f"starting at {ramp[0]:.0%} of the mature level"),
-])
+ui.kpis(
+    [
+        (
+            "Launches in the forecast window",
+            f"{len(fut)}",
+            ", ".join(f"{r.SKU_ID} ({r.Launch_Date})" for r in fut.sort_values("Launch_Date").itertuples()),
+        ),
+        ("End-of-life in the window", f"{len(eol_skus)}", ", ".join(eol_skus)),
+        ("Forecast units from launches", CH.fmt(new_units), "no history; regional prior × learned ramp", True),
+        ("Months to reach mature volume", f"{mature}", f"starting at {ramp[0]:.0%} of the mature level"),
+    ]
+)
 
-ui.section("Transitions", "The predecessor fades before its end-of-life month while the successor ramps up. "
-                          "Solid lines are history, dashed lines the forecast.")
-lab = {i: f"{r.Replaces_SKU} → {r.SKU_ID}" + ("" if r.future else f" (launched {r.Launch_Date})")
-       for i, r in enumerate(pairs.itertuples())}
+ui.section(
+    "Transitions",
+    "The predecessor fades before its end-of-life month while the successor ramps up. "
+    "Solid lines are history, dashed lines the forecast.",
+)
+lab = {
+    i: f"{r.Replaces_SKU} → {r.SKU_ID}" + ("" if r.future else f" (launched {r.Launch_Date})")
+    for i, r in enumerate(pairs.itertuples())
+}
 i = st.selectbox("Transition", list(lab), format_func=lab.get)
 r = pairs.iloc[i]
 fig = go.Figure()
 top = 0
 lines = []
-OLD, NEW = T.SERIES[1], T.SERIES[2]                # predecessor / successor, same on every chart below
+OLD, NEW = T.SERIES[1], T.SERIES[2]  # predecessor / successor, same on every chart below
 for sku_id, color, role in [(r.Replaces_SKU, OLD, "predecessor"), (r.SKU_ID, NEW, "successor")]:
     hh = h[h["SKU_ID"] == sku_id].groupby("Date")["Demand"].sum()
     ff = f[f["SKU_ID"] == sku_id].groupby("Date")["P50"].sum()
     top = max(top, hh.max() if len(hh) else 0, ff.max() if len(ff) else 0)
     lines.append((sku_id, color, role, hh, ff))
-CH.add_projection_zone(fig, pd.Series(pd.date_range("2026-11-01", "2028-05-01", freq="MS")), top * 1.12)
+CH.add_projection_zone(fig, pd.Series(pd.date_range(w.start, w.end, freq="MS")), top * 1.12)
 for sku_id, color, role, hh, ff in lines:
     if len(hh):
-        fig.add_trace(go.Scatter(x=pd.to_datetime(hh.index), y=hh.values, name=f"{sku_id} ({role})", mode="lines",
-                                 line=dict(color=color, width=2), hovertemplate="%{y:,.0f}<extra>" + sku_id + "</extra>"))
+        fig.add_trace(
+            go.Scatter(
+                x=pd.to_datetime(hh.index),
+                y=hh.values,
+                name=f"{sku_id} ({role})",
+                mode="lines",
+                line=dict(color=color, width=2),
+                hovertemplate="%{y:,.0f}<extra>" + sku_id + "</extra>",
+            )
+        )
     if len(ff):
-        fig.add_trace(go.Scatter(x=pd.to_datetime(ff.index), y=ff.values, name=f"{sku_id} forecast", mode="lines",
-                                 line=dict(color=color, width=2, dash="dash"),
-                                 hovertemplate="%{y:,.0f}<extra>" + sku_id + " forecast</extra>"))
-for (x, t), yy in zip([(r.Launch_Date, f"{r.SKU_ID} launch"), (r.EOL_old, f"{r.Replaces_SKU} end of life")],
-                      [0.9, 0.8]):
+        fig.add_trace(
+            go.Scatter(
+                x=pd.to_datetime(ff.index),
+                y=ff.values,
+                name=f"{sku_id} forecast",
+                mode="lines",
+                line=dict(color=color, width=2, dash="dash"),
+                hovertemplate="%{y:,.0f}<extra>" + sku_id + " forecast</extra>",
+            )
+        )
+for (x, t), yy in zip(
+    [(r.Launch_Date, f"{r.SKU_ID} launch"), (r.EOL_old, f"{r.Replaces_SKU} end of life")], [0.9, 0.8]
+):
     if isinstance(x, str):
-        fig.add_shape(type="line", x0=pd.Timestamp(x), x1=pd.Timestamp(x), y0=0, y1=yy, yref="paper",
-                      line=dict(color=T.INK2, dash="dot", width=1))
-        fig.add_annotation(x=pd.Timestamp(x), y=yy, yref="paper", text=t, showarrow=False, yanchor="bottom",
-                           xanchor="right" if yy < 0.85 else "left", font=dict(size=11, color=T.INK2),
-                           bgcolor=T.PAPER)
-fig.update_layout(height=400, title="Units per month, all regions", yaxis=dict(rangemode="tozero"),
-                  xaxis=dict(range=["2019-01-01" if not r.future else "2024-01-01", "2028-06-01"]))
+        fig.add_shape(
+            type="line",
+            x0=pd.Timestamp(x),
+            x1=pd.Timestamp(x),
+            y0=0,
+            y1=yy,
+            yref="paper",
+            line=dict(color=T.INK2, dash="dot", width=1),
+        )
+        fig.add_annotation(
+            x=pd.Timestamp(x),
+            y=yy,
+            yref="paper",
+            text=t,
+            showarrow=False,
+            yanchor="bottom",
+            xanchor="right" if yy < 0.85 else "left",
+            font=dict(size=11, color=T.INK2),
+            bgcolor=T.PAPER,
+        )
+fig.update_layout(
+    height=400,
+    title="Units per month, all regions",
+    yaxis=dict(rangemode="tozero"),
+    xaxis=dict(
+        range=[
+            pd.Timestamp(h["Date"].min() if not r.future else w.shift(-36)),
+            pd.Timestamp(w.end) + pd.DateOffset(days=25),
+        ]
+    ),
+)
 ui.chart(fig)
 
 c1, c2 = st.columns(2, gap="large")
 with c1:
-    fig = go.Figure(go.Bar(x=np.arange(len(ramp)), y=ramp, marker=dict(color=NEW),
-                           hovertemplate="month %{x} after launch: %{y:.0%} of mature level<extra></extra>"))
+    fig = go.Figure(
+        go.Bar(
+            x=np.arange(len(ramp)),
+            y=ramp,
+            marker=dict(color=NEW),
+            hovertemplate="month %{x} after launch: %{y:.0%} of mature level<extra></extra>",
+        )
+    )
     fig.add_hline(y=1, line=dict(color=T.INK2, width=1, dash="dot"))
-    fig.update_layout(height=270, title="Launch ramp, learned from recent launches", hovermode="closest",
-                      xaxis=dict(title="months since launch", dtick=1, showspikes=False),
-                      yaxis=dict(tickformat=".0%", range=[0, 1.1]))
+    fig.update_layout(
+        height=270,
+        title="Launch ramp, learned from recent launches",
+        hovermode="closest",
+        xaxis=dict(title="months since launch", dtick=1, showspikes=False),
+        yaxis=dict(tickformat=".0%", range=[0, 1.1]),
+    )
     ui.chart(fig)
 with c2:
-    fig = go.Figure(go.Bar(x=-np.arange(len(fade)), y=fade, marker=dict(color=OLD),
-                           hovertemplate="%{x} months to end of life: %{y:.0%} of normal level<extra></extra>"))
+    fig = go.Figure(
+        go.Bar(
+            x=-np.arange(len(fade)),
+            y=fade,
+            marker=dict(color=OLD),
+            hovertemplate="%{x} months to end of life: %{y:.0%} of normal level<extra></extra>",
+        )
+    )
     fig.add_hline(y=1, line=dict(color=T.INK2, width=1, dash="dot"))
-    fig.update_layout(height=270, title="Phase-out before end of life, learned from six past EOLs",
-                      hovermode="closest", xaxis=dict(title="months relative to the end-of-life month", dtick=1,
-                                                      showspikes=False),
-                      yaxis=dict(tickformat=".0%", range=[0, 1.1]))
+    fig.update_layout(
+        height=270,
+        title="Phase-out before end of life, learned from six past EOLs",
+        hovermode="closest",
+        xaxis=dict(title="months relative to the end-of-life month", dtick=1, showspikes=False),
+        yaxis=dict(tickformat=".0%", range=[0, 1.1]),
+    )
     ui.chart(fig)
-ui.note("Successors are sold to different customers, and partly in different regions, than their predecessors, "
-        "so the predecessor's volume is a poor guide (median log error 0.40 when tested). The typical mature level "
-        "of recent launches in the same region is better (0.20). Tested on every series that started after a "
-        "backtest origin, this cut WAPE from 1.00 (forecasting zero) to 0.74.")
+ui.note(
+    "Successors are sold to different customers, and partly in different regions, than their predecessors, "
+    "so the predecessor's volume is a poor guide (median log error 0.40 when tested). The typical mature level "
+    "of recent launches in the same region is better (0.20). Tested on every series that started after a "
+    "backtest origin, this cut WAPE from 1.00 (forecasting zero) to 0.74."
+)

@@ -8,110 +8,181 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.evaluation.backtest import bias, wape
+from celeris.evaluation.intervals import aggregate_band
 
 h = D.apply(D.history())
 f = D.apply(D.forecast())
 bt_all, metrics = D.backtest()
 bt = D.apply(bt_all)
 
-MODELS = {"pred": "Final: structural + LightGBM", "pred_structural": "Structural model",
-          "pred_lgbm": "Global LightGBM", "pred_seasonal_naive": "Seasonal naive",
-          "pred_tsb": "TSB", "pred_sba": "SBA", "pred_croston": "Croston",
-          "pred_flat_mean_12": "12-month mean"}
+MODELS = {
+    "pred": "Final: structural + LightGBM",
+    "pred_structural": "Structural model",
+    "pred_lgbm": "Global LightGBM",
+    "pred_seasonal_naive": "Seasonal naive",
+    "pred_tsb": "TSB",
+    "pred_sba": "SBA",
+    "pred_croston": "Croston",
+    "pred_flat_mean_12": "12-month mean",
+}
 
 hm = CH.monthly(h, ["Units_Sold", "Demand"])
 fm = f.groupby("Date")[["P50", "P10", "P90"]].sum().reset_index()
-fm = CH.aggregate_band(bt, fm)
+fm = aggregate_band(bt, fm)
 fm["Date"] = pd.to_datetime(fm["Date"])
 
 if len(bt):
-    w, b = CH.wape(bt.truth, bt.pred), CH.bias(bt.truth, bt.pred)
-    wn = CH.wape(bt.truth, bt.pred_seasonal_naive)
+    w, b = wape(bt.truth, bt.pred), bias(bt.truth, bt.pred)
+    wn = wape(bt.truth, bt.pred_seasonal_naive)
     loo = metrics.get("blend_weight_chosen_out_of_sample", {})
-    ui.kpis([
-        ("Backtest error (WAPE)", f"{w * 100:.1f}%", f"{(1 - w / wn) * 100:.0f}% lower than seasonal naive", True),
-        ("Bias", f"{b * 100:+.1f}%", "forecast below actuals on average" if b < 0 else "forecast above actuals"),
-        ("Rows scored", f"{len(bt):,}", "4 origins × up to 19 months"),
-        ("WAPE, blend weight chosen out of sample", f"{loo.get('wape', float('nan')) * 100:.1f}%",
-         "each origin scored with a weight picked on the other three"),
-    ])
+    ui.kpis(
+        [
+            ("Backtest error (WAPE)", f"{w * 100:.1f}%", f"{(1 - w / wn) * 100:.0f}% lower than seasonal naive", True),
+            ("Bias", f"{b * 100:+.1f}%", "forecast below actuals on average" if b < 0 else "forecast above actuals"),
+            ("Rows scored", f"{len(bt):,}", "4 origins × up to 19 months"),
+            (
+                "WAPE, blend weight chosen out of sample",
+                f"{loo.get('wape', float('nan')) * 100:.1f}%",
+                "each origin scored with a weight picked on the other three",
+            ),
+        ]
+    )
 fig = CH.timeline(hm, fm, "units", height=380)
 CH.add_backtest_paths(fig, bt)
 ui.chart(fig)
-ui.note("Dotted line: what the method forecast from each October origin (2022–2025) for the next 12 months, "
-        "drawn over what actually happened. Scores below use the full 19 months from each origin.")
+ui.note(
+    "Dotted line: what the method forecast from each October origin (2022–2025) for the next 12 months, "
+    "drawn over what actually happened. Scores below use the full 19 months from each origin."
+)
 
 # ---------------------------------------------------------------- method
-ui.section("Validation design",
-           "Four forecast origins, each in October like the real one (2022, 2023, 2024, 2025). From each, "
-           "the next 19 months are forecast using only information available at that date — ordering "
-           "cycles are re-estimated inside every fold — and scored against unconstrained demand. "
-           "WAPE = Σ|actual − forecast| ÷ Σ actual.")
+ui.section(
+    "Validation design",
+    "Four forecast origins, each in October like the real one (2022, 2023, 2024, 2025). From each, "
+    "the next 19 months are forecast using only information available at that date — ordering "
+    "cycles are re-estimated inside every fold — and scored against unconstrained demand. "
+    "WAPE = Σ|actual − forecast| ÷ Σ actual.",
+)
 
 if bt.empty:
     st.info("No backtest history for this selection (series that start in the forecast window).")
     st.stop()
 
 # ---------------------------------------------------------------- model comparison
-rows = [(n, CH.wape(bt.truth, bt[c]), CH.bias(bt.truth, bt[c])) for c, n in MODELS.items() if c in bt]
+rows = [(n, wape(bt.truth, bt[c]), bias(bt.truth, bt[c])) for c, n in MODELS.items() if c in bt]
 mt = pd.DataFrame(rows, columns=["model", "wape", "bias"]).sort_values("wape", ascending=False)
 c1, c2 = st.columns([3, 2], gap="medium")
 with c1:
     final = mt["model"].str.startswith("Final")
-    fig = go.Figure(go.Bar(
-        x=mt["wape"], y=mt["model"], orientation="h", text=[f"{v:.1%}" for v in mt["wape"]],
-        textposition="outside", cliponaxis=False,
-        marker=dict(color=[T.FORECAST if x else T.SOFT for x in final]),
-        customdata=mt["bias"], hovertemplate="%{y}<br>WAPE %{x:.2%} · bias %{customdata:+.1%}<extra></extra>"))
-    fig.update_layout(title="Error by method (lower is better)", height=330, hovermode="closest",
-                      xaxis=dict(tickformat=".0%", range=[0, mt["wape"].max() * 1.18], showspikes=False),
-                      yaxis=dict(ticksuffix="  "))
+    fig = go.Figure(
+        go.Bar(
+            x=mt["wape"],
+            y=mt["model"],
+            orientation="h",
+            text=[f"{v:.1%}" for v in mt["wape"]],
+            textposition="outside",
+            cliponaxis=False,
+            marker=dict(color=[T.FORECAST if x else T.SOFT for x in final]),
+            customdata=mt["bias"],
+            hovertemplate="%{y}<br>WAPE %{x:.2%} · bias %{customdata:+.1%}<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        title="Error by method (lower is better)",
+        height=330,
+        hovermode="closest",
+        xaxis=dict(tickformat=".0%", range=[0, mt["wape"].max() * 1.18], showspikes=False),
+        yaxis=dict(ticksuffix="  "),
+    )
     ui.chart(fig)
+wt = D.model_card().get("model_info", {}).get("weights", {"structural": 0.7, "lgbm": 0.3})
 with c2:
-    st.markdown("""
+    st.markdown(
+        f"""
 <div class='lede' style='margin-top:0.6rem'>
 <b>Why flat methods lose.</b> A quarterly buyer orders 0, 0, then three months at once. A 12-month mean
 or Croston forecast spreads that evenly and is wrong every month; the structural model places the order
 in the right month.<br><br>
 <b>Why the blend.</b> The structural model carries the business knowledge (cycles, holidays, launches,
-events); LightGBM learns residual patterns across all series. Blending 70/30 beats both.<br><br>
+events); LightGBM learns residual patterns across all series. Blending them
+{wt["structural"]:.0%} / {wt["lgbm"]:.0%} beats both.<br><br>
 <b>How good can it get?</b> Month-to-month noise in a single series is about ±33%, so a WAPE near 25%
 is close to the floor at SKU × region × month.
-</div>""", unsafe_allow_html=True)
+</div>""",
+        unsafe_allow_html=True,
+    )
 
 # ---------------------------------------------------------------- where the error is
 ui.section("Where the error is", "WAPE (bars) and bias (dots: left = under-forecast, right = over-forecast).")
-model_col = st.segmented_control("Model", ["pred", "pred_structural", "pred_lgbm", "pred_seasonal_naive"],
-                                 default="pred", format_func=lambda c: MODELS[c], label_visibility="collapsed")
+model_col = st.segmented_control(
+    "Model",
+    ["pred", "pred_structural", "pred_lgbm", "pred_seasonal_naive"],
+    default="pred",
+    format_func=lambda c: MODELS[c],
+    label_visibility="collapsed",
+)
 model_col = model_col or "pred"
 
 
 def by(col: str) -> pd.DataFrame:
     g = bt.groupby(col)
-    return pd.DataFrame({"wape": g.apply(lambda d: CH.wape(d.truth, d[model_col])),
-                         "bias": g.apply(lambda d: CH.bias(d.truth, d[model_col])),
-                         "volume": g["truth"].sum()}).reset_index()
+    return pd.DataFrame(
+        {
+            "wape": g.apply(lambda d: wape(d.truth, d[model_col])),
+            "bias": g.apply(lambda d: bias(d.truth, d[model_col])),
+            "volume": g["truth"].sum(),
+        }
+    ).reset_index()
 
 
 def wape_bias(d: pd.DataFrame, col: str, title: str) -> go.Figure:
     d = d.sort_values("wape")
     fig = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], horizontal_spacing=0.07)
-    fig.add_trace(go.Bar(x=d["wape"], y=d[col], orientation="h", marker=dict(color=T.SOFT),
-                         text=[f"{v:.1%}" for v in d["wape"]], textposition="inside", insidetextanchor="end",
-                         textfont=dict(color=T.INK, size=11), showlegend=False,
-                         customdata=d["volume"], hovertemplate="%{y}<br>WAPE %{x:.1%} · "
-                                                               "%{customdata:,.0f} units scored<extra></extra>"), 1, 1)
+    fig.add_trace(
+        go.Bar(
+            x=d["wape"],
+            y=d[col],
+            orientation="h",
+            marker=dict(color=T.SOFT),
+            text=[f"{v:.1%}" for v in d["wape"]],
+            textposition="inside",
+            insidetextanchor="end",
+            textfont=dict(color=T.INK, size=11),
+            showlegend=False,
+            customdata=d["volume"],
+            hovertemplate="%{y}<br>WAPE %{x:.1%} · %{customdata:,.0f} units scored<extra></extra>",
+        ),
+        1,
+        1,
+    )
     lim = max(0.05, d["bias"].abs().max() * 1.25)
     t = 0.05 if lim < 0.1 else 0.1 if lim < 0.2 else 0.2
     for y, v in zip(d[col], d["bias"]):
-        fig.add_trace(go.Scatter(x=[0, v], y=[y, y], mode="lines", line=dict(color=T.RULE, width=2),
-                                 showlegend=False, hoverinfo="skip"), 1, 2)
-    fig.add_trace(go.Scatter(x=d["bias"], y=d[col], mode="markers", marker=dict(size=9, color=T.INK2),
-                             showlegend=False, hovertemplate="%{y}<br>bias %{x:+.1%}<extra></extra>"), 1, 2)
+        fig.add_trace(
+            go.Scatter(
+                x=[0, v], y=[y, y], mode="lines", line=dict(color=T.RULE, width=2), showlegend=False, hoverinfo="skip"
+            ),
+            1,
+            2,
+        )
+    fig.add_trace(
+        go.Scatter(
+            x=d["bias"],
+            y=d[col],
+            mode="markers",
+            marker=dict(size=9, color=T.INK2),
+            showlegend=False,
+            hovertemplate="%{y}<br>bias %{x:+.1%}<extra></extra>",
+        ),
+        1,
+        2,
+    )
     fig.add_vline(x=0, line=dict(color=T.AXIS, width=1), row=1, col=2)
     fig.update_xaxes(tickformat=".0%", rangemode="tozero", showspikes=False, row=1, col=1)
-    fig.update_xaxes(tickformat=".0%", range=[-lim, lim], showspikes=False, tickvals=[-t, 0, t], tickangle=0,
-                     row=1, col=2)
+    fig.update_xaxes(
+        tickformat=".0%", range=[-lim, lim], showspikes=False, tickvals=[-t, 0, t], tickangle=0, row=1, col=2
+    )
     fig.update_yaxes(ticksuffix="  ")
     fig.update_layout(title=title, height=70 + 34 * len(d), hovermode="closest", bargap=0.3)
     return fig
@@ -124,30 +195,50 @@ with c2:
     ui.chart(wape_bias(by("Region"), "Region", "By region"))
 d = by("h")
 c1, c2 = st.columns(2, gap="medium")
-for col, y, title, color, fmt_ in [(c1, "wape", "WAPE by months ahead", T.FORECAST, ".0%"),
-                                   (c2, "bias", "Bias by months ahead", T.INK2, ".0%")]:
-    fig = go.Figure(go.Scatter(x=d["h"], y=d[y], mode="lines+markers", line=dict(color=color, width=2),
-                               marker=dict(size=6), hovertemplate="%{x} months ahead: %{y:+.1%}<extra></extra>"
-                               if y == "bias" else "%{x} months ahead: %{y:.1%}<extra></extra>"))
+for col, y, title, color, fmt_ in [
+    (c1, "wape", "WAPE by months ahead", T.FORECAST, ".0%"),
+    (c2, "bias", "Bias by months ahead", T.INK2, ".0%"),
+]:
+    fig = go.Figure(
+        go.Scatter(
+            x=d["h"],
+            y=d[y],
+            mode="lines+markers",
+            line=dict(color=color, width=2),
+            marker=dict(size=6),
+            hovertemplate="%{x} months ahead: %{y:+.1%}<extra></extra>"
+            if y == "bias"
+            else "%{x} months ahead: %{y:.1%}<extra></extra>",
+        )
+    )
     if y == "bias":
         fig.add_hline(y=0, line=dict(color=T.INK2, width=1))
         lo = min(d[y].min() * 1.25, -0.02)
         fig.update_yaxes(range=[lo, max(d[y].max() * 1.25, -lo * 0.25)])
     else:
         fig.update_yaxes(rangemode="tozero")
-    fig.update_layout(title=title, height=270, hovermode="closest", showlegend=False,
-                      xaxis=dict(title="months after the origin", dtick=3, showspikes=False),
-                      yaxis=dict(tickformat=fmt_))
+    fig.update_layout(
+        title=title,
+        height=270,
+        hovermode="closest",
+        showlegend=False,
+        xaxis=dict(title="months after the origin", dtick=3, showspikes=False),
+        yaxis=dict(tickformat=fmt_),
+    )
     with col:
         ui.chart(fig)
-ui.note("Error barely grows with the horizon: demand is a stable level plus noise, so a well-estimated level "
-        "is about as good 19 months out as next month. Months 2–4 and 13–16 are winters, where pre-buying "
-        "before January price increases adds error.")
+ui.note(
+    "Error barely grows with the horizon: demand is a stable level plus noise, so a well-estimated level "
+    "is about as good 19 months out as next month. Months 2–4 and 13–16 are winters, where pre-buying "
+    "before January price increases adds error."
+)
 
 # ---------------------------------------------------------------- replay (animated)
-ui.section("Backtest replay",
-           "Press play to step through the four origins: what the model forecast at each origin (blue) "
-           "against what actually happened (grey) and the seasonal-naive benchmark (dotted).")
+ui.section(
+    "Backtest replay",
+    "Press play to step through the four origins: what the model forecast at each origin (blue) "
+    "against what actually happened (grey) and the seasonal-naive benchmark (dotted).",
+)
 a = bt.groupby(["origin", "Date"])[["truth", model_col, "pred_seasonal_naive"]].sum().reset_index()
 a["x"] = a.groupby("origin").cumcount() + 1
 origins = sorted(a["origin"].unique())
@@ -158,57 +249,145 @@ ymin = a[["truth", model_col, "pred_seasonal_naive"]].min().min() * 0.85
 def traces(o):
     d = a[a["origin"] == o]
     lab = [f"{dt} (+{x})" for dt, x in zip(d["Date"], d["x"])]
-    return [go.Scatter(x=d["x"], y=d["truth"], name="Actual demand", mode="lines+markers",
-                       line=dict(color=T.HISTORY, width=2), marker=dict(size=5), customdata=lab,
-                       hovertemplate="%{customdata}<br>actual %{y:,.0f}<extra></extra>"),
-            go.Scatter(x=d["x"], y=d[model_col], name="Forecast", mode="lines+markers",
-                       line=dict(color=T.FORECAST, width=2.4), marker=dict(size=5), customdata=lab,
-                       hovertemplate="forecast %{y:,.0f}<extra></extra>"),
-            go.Scatter(x=d["x"], y=d["pred_seasonal_naive"], name="Seasonal naive", mode="lines",
-                       line=dict(color=T.MUTED, width=1.4, dash="dot"),
-                       hovertemplate="seasonal naive %{y:,.0f}<extra></extra>")]
+    return [
+        go.Scatter(
+            x=d["x"],
+            y=d["truth"],
+            name="Actual demand",
+            mode="lines+markers",
+            line=dict(color=T.HISTORY, width=2),
+            marker=dict(size=5),
+            customdata=lab,
+            hovertemplate="%{customdata}<br>actual %{y:,.0f}<extra></extra>",
+        ),
+        go.Scatter(
+            x=d["x"],
+            y=d[model_col],
+            name="Forecast",
+            mode="lines+markers",
+            line=dict(color=T.FORECAST, width=2.4),
+            marker=dict(size=5),
+            customdata=lab,
+            hovertemplate="forecast %{y:,.0f}<extra></extra>",
+        ),
+        go.Scatter(
+            x=d["x"],
+            y=d["pred_seasonal_naive"],
+            name="Seasonal naive",
+            mode="lines",
+            line=dict(color=T.MUTED, width=1.4, dash="dot"),
+            hovertemplate="seasonal naive %{y:,.0f}<extra></extra>",
+        ),
+    ]
 
 
 def label(o):
     d = bt[bt["origin"] == o]
-    return (f"Forecast made in {o}: WAPE {CH.wape(d.truth, d[model_col]):.1%}, "
-            f"seasonal naive {CH.wape(d.truth, d.pred_seasonal_naive):.1%}")
+    return (
+        f"Forecast made in {o}: WAPE {wape(d.truth, d[model_col]):.1%}, "
+        f"seasonal naive {wape(d.truth, d.pred_seasonal_naive):.1%}"
+    )
 
 
-fig = go.Figure(data=traces(origins[0]),
-                frames=[go.Frame(data=traces(o), name=o, layout=go.Layout(title_text=label(o))) for o in origins])
+fig = go.Figure(
+    data=traces(origins[0]),
+    frames=[go.Frame(data=traces(o), name=o, layout=go.Layout(title_text=label(o))) for o in origins],
+)
 fig.update_layout(
-    title=label(origins[0]), height=400, yaxis=dict(range=[ymin, ymax]),
+    title=label(origins[0]),
+    height=400,
+    yaxis=dict(range=[ymin, ymax]),
     xaxis=dict(title="months after the origin", range=[0.5, 19.5], dtick=1, showspikes=False),
     margin=dict(t=56, b=96),
-    updatemenus=[dict(type="buttons", direction="left", x=0, y=-0.2, xanchor="left", yanchor="top", showactive=False,
-                      bgcolor="white", bordercolor=T.RULE, font=dict(size=12),
-                      buttons=[dict(label="▶  Play", method="animate",
-                                    args=[None, dict(frame=dict(duration=1600, redraw=True), fromcurrent=True,
-                                                     transition=dict(duration=650, easing="cubic-in-out"))]),
-                               dict(label="❚❚  Pause", method="animate",
-                                    args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate")])])],
-    sliders=[dict(active=0, x=0.2, len=0.8, y=-0.2, yanchor="top", currentvalue=dict(visible=False),
-                  font=dict(size=11, color=T.INK2), bgcolor=T.RULE, bordercolor=T.RULE, tickcolor=T.AXIS,
-                  steps=[dict(label=o, method="animate",
-                              args=[[o], dict(frame=dict(duration=650, redraw=True), mode="immediate",
-                                              transition=dict(duration=500, easing="cubic-in-out"))])
-                         for o in origins])])
+    updatemenus=[
+        dict(
+            type="buttons",
+            direction="left",
+            x=0,
+            y=-0.2,
+            xanchor="left",
+            yanchor="top",
+            showactive=False,
+            bgcolor="white",
+            bordercolor=T.RULE,
+            font=dict(size=12),
+            buttons=[
+                dict(
+                    label="▶  Play",
+                    method="animate",
+                    args=[
+                        None,
+                        dict(
+                            frame=dict(duration=1600, redraw=True),
+                            fromcurrent=True,
+                            transition=dict(duration=650, easing="cubic-in-out"),
+                        ),
+                    ],
+                ),
+                dict(
+                    label="❚❚  Pause",
+                    method="animate",
+                    args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate")],
+                ),
+            ],
+        )
+    ],
+    sliders=[
+        dict(
+            active=0,
+            x=0.2,
+            len=0.8,
+            y=-0.2,
+            yanchor="top",
+            currentvalue=dict(visible=False),
+            font=dict(size=11, color=T.INK2),
+            bgcolor=T.RULE,
+            bordercolor=T.RULE,
+            tickcolor=T.AXIS,
+            steps=[
+                dict(
+                    label=o,
+                    method="animate",
+                    args=[
+                        [o],
+                        dict(
+                            frame=dict(duration=650, redraw=True),
+                            mode="immediate",
+                            transition=dict(duration=500, easing="cubic-in-out"),
+                        ),
+                    ],
+                )
+                for o in origins
+            ],
+        )
+    ],
+)
 ui.chart(fig, key="replay")
 
 # ---------------------------------------------------------------- hierarchy coherence
-ui.section("Forecasts add up across the hierarchy",
-           "Forecasts are made bottom-up per SKU × region × month, so every aggregate is exactly the sum "
-           "of its parts. Ranges are not summed — a sum of P90s is far too wide; aggregate P10/P90 come "
-           "from the backtest errors of the same aggregate.")
+ui.section(
+    "Forecasts add up across the hierarchy",
+    "Forecasts are made bottom-up per SKU × region × month, so every aggregate is exactly the sum "
+    "of its parts. Ranges are not summed — a sum of P90s is far too wide; aggregate P10/P90 come "
+    "from the backtest errors of the same aggregate.",
+)
 tot = f["P50"].sum()
 lv = {"Submission rows (SKU × region × month)": tot}
-for c, n in [("Product_Family", "Product family"), ("Business_Unit", "Business unit"), ("Region", "Region"),
-             ("Sales_Channel", "Channel"), ("Customer_Name", "Customer")]:
+for c, n in [
+    ("Product_Family", "Product family"),
+    ("Business_Unit", "Business unit"),
+    ("Region", "Region"),
+    ("Sales_Channel", "Channel"),
+    ("Customer_Name", "Customer"),
+]:
     lv[f"Σ over {n.lower()} ({f[c].nunique()})"] = f.groupby(c)["P50"].sum().sum()
 chk = pd.DataFrame({"level": list(lv), "forecast units (P50)": list(lv.values())})
 diff = chk["forecast units (P50)"] - tot
 chk["difference"] = np.where(diff.abs() < 0.5, 0, diff.round()).astype(int)
-ui.table(chk.round({"forecast units (P50)": 0}),
-             column_config={"forecast units (P50)": st.column_config.NumberColumn(format="localized"),
-                            "difference": st.column_config.NumberColumn("difference (units)", format="%d")})
+ui.table(
+    chk.round({"forecast units (P50)": 0}),
+    column_config={
+        "forecast units (P50)": st.column_config.NumberColumn(format="localized"),
+        "difference": st.column_config.NumberColumn("difference (units)", format="%d"),
+    },
+)

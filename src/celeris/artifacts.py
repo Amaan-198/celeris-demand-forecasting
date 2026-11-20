@@ -10,6 +10,7 @@ changes in exactly one place:
 
 ``python -m celeris.pipeline status`` lists them with their age and the stage that writes them.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,8 +25,8 @@ from . import config as C
 @dataclass(frozen=True)
 class Artifact:
     name: str
-    rel: str            # path relative to the repository root
-    stage: str          # stage that writes it ("raw" = provided input)
+    rel: str  # path relative to the repository root
+    stage: str  # stage that writes it ("raw" = provided input)
     about: str
 
     @property
@@ -68,8 +69,12 @@ _ITEMS = [
     Artifact("backtest_metrics", "outputs/backtest/metrics.json", "backtest", "WAPE / bias per model"),
     # forecast
     Artifact("submission", "outputs/submissions/submission.csv", "forecast", "competition submission"),
-    Artifact("forecast_detailed", "outputs/forecasts/forecast_detailed.csv", "forecast",
-             "P10/P50/P90, revenue, explanation flags"),
+    Artifact(
+        "forecast_detailed",
+        "outputs/forecasts/forecast_detailed.csv",
+        "forecast",
+        "P10/P50/P90, revenue, explanation flags",
+    ),
     Artifact("model_card", "outputs/forecasts/model_card.json", "forecast", "fitted effects and settings"),
 ]
 REGISTRY: dict[str, Artifact] = {a.name: a for a in _ITEMS}
@@ -99,8 +104,10 @@ def exists(name: str) -> bool:
 def load(name: str, **kw):
     p = path(name)
     if not p.exists():
-        raise FileNotFoundError(f"{name} not found at {p.relative_to(C.ROOT)} - run the "
-                                f"'{get(name).stage}' stage first (python -m celeris.pipeline {get(name).stage})")
+        raise FileNotFoundError(
+            f"{name} not found at {p.relative_to(C.ROOT)} - run the "
+            f"'{get(name).stage}' stage first (python -m celeris.pipeline {get(name).stage})"
+        )
     if p.suffix == ".parquet":
         return pd.read_parquet(p, **kw)
     if p.suffix == ".csv":

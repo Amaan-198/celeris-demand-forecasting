@@ -4,6 +4,7 @@ Every correction is logged twice:
   * row level   -> ``dq_flags`` column (semicolon-separated codes) on the cleaned rows
   * file level  -> ``DQLog`` entries, written to ``reports/data_quality.json``
 """
+
 from __future__ import annotations
 
 import difflib
@@ -15,8 +16,9 @@ import pandas as pd
 
 from .. import config as C
 
-_MONTHS = {m: i for i, m in enumerate(
-    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+_MONTHS = {
+    m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)
+}
 
 
 # --------------------------------------------------------------------------- logging
@@ -26,11 +28,45 @@ class DQLog:
 
     def add(self, file: str, issue: str, rows: int, action: str, severity: str = "error") -> None:
         if rows:
-            self.entries.append(dict(file=file, issue=issue, rows=int(rows),
-                                     action=action, severity=severity))
+            self.entries.append(dict(file=file, issue=issue, rows=int(rows), action=action, severity=severity))
 
     def frame(self) -> pd.DataFrame:
         return pd.DataFrame(self.entries, columns=["file", "issue", "rows", "action", "severity"])
+
+
+FLAG_TEXT = {
+    "date_format": "date parsed from a non-standard format",
+    "date_year_typo": "year digits swapped (e.g. 2062), confirmed by the load timestamp",
+    "year_month_mismatch": "Year/Month re-derived from the date",
+    "label_region": "region spelling standardised",
+    "region_inferred": "missing region inferred from SKU and customer",
+    "units_comma": "thousands separator removed",
+    "units_negative": "sign error corrected",
+    "units_recovered": "missing units recovered as revenue ÷ list price",
+    "units_missing": "units missing and not recoverable: treated as missing, not zero",
+    "units_scale_error": "units off by a power of ten, corrected from revenue",
+    "revenue_scale_error": "revenue off by a power of ten, recomputed",
+    "revenue_mismatch": "revenue did not reconcile with units × price, recomputed",
+    "price_error": "price in cents, wrong currency or ×10: set to the SKU-year list price",
+    "price_missing": "zero or missing price on a sale: set to the SKU-year list price",
+}
+
+
+def describe_flag(code: str) -> str:
+    """Plain-language description of a ``dq_flags`` code."""
+    if code in FLAG_TEXT:
+        return FLAG_TEXT[code]
+    for prefix, text in [
+        ("label_", "{} label standardised"),
+        ("missing_", "missing {} filled from the SKU master"),
+        ("master_conflict_", "{} replaced by the SKU master value"),
+    ]:
+        if code.startswith(prefix):
+            col = code[len(prefix) :]
+            return text.format(
+                {"sku_id": "SKU ID", "sku_description": "SKU description"}.get(col, col.replace("_", " "))
+            )
+    return code.replace("_", " ")
 
 
 def _flag(df: pd.DataFrame, mask: pd.Series, code: str) -> None:
@@ -99,8 +135,7 @@ def normalize_customer(value: object) -> str | None:
 
 
 def _parse_units(s: pd.Series) -> pd.Series:
-    return pd.to_numeric(s.astype("string").str.replace(",", "", regex=False).str.strip(),
-                         errors="coerce")
+    return pd.to_numeric(s.astype("string").str.replace(",", "", regex=False).str.strip(), errors="coerce")
 
 
 # --------------------------------------------------------------------------- train
@@ -121,14 +156,16 @@ def clean_train(raw: pd.DataFrame, sku_master: pd.DataFrame, log: DQLog) -> pd.D
     swapped = parsed.str[:2] + parsed.str[3] + parsed.str[2] + parsed.str[4:]
     fix = bad_year & (swapped.str[:4].astype(float) <= load.dt.year)
     parsed = parsed.where(~fix, swapped)
-    log.add(F, "Date year digit-swap typo (e.g. 2062 for 2026)", fix.sum(),
-            "swapped digits; confirmed by Load_Timestamp")
+    log.add(
+        F, "Date year digit-swap typo (e.g. 2062 for 2026)", fix.sum(), "swapped digits; confirmed by Load_Timestamp"
+    )
     _flag(df, fix, "date_year_typo")
     if parsed.isna().any():
         raise ValueError(f"unparseable dates: {df.loc[parsed.isna(), 'Date'].unique()[:5]}")
     df["Date"] = parsed
-    ym_bad = (df["Year"].astype(str) != df["Date"].str[:4]) | \
-             (pd.to_numeric(df["Month"], errors="coerce") != df["Date"].str[5:].astype(int))
+    ym_bad = (df["Year"].astype(str) != df["Date"].str[:4]) | (
+        pd.to_numeric(df["Month"], errors="coerce") != df["Date"].str[5:].astype(int)
+    )
     log.add(F, "Year/Month disagree with Date", ym_bad.sum(), "re-derived from Date")
     _flag(df, ym_bad, "year_month_mismatch")
     df["Year"] = df["Date"].str[:4].astype(int)
@@ -140,15 +177,15 @@ def clean_train(raw: pd.DataFrame, sku_master: pd.DataFrame, log: DQLog) -> pd.D
     n_groups = df.loc[dup, "Record_ID"].nunique()
     changed = df[dup].groupby("Record_ID")["Units_Sold"].nunique(dropna=False).gt(1).sum()
     df = df.sort_values(["Record_ID", "_load"]).drop_duplicates("Record_ID", keep="last")
-    log.add(F, "duplicate Record_ID (reloaded rows)", int(dup.sum() - n_groups),
-            "kept latest Load_Timestamp")
-    log.add(F, "reloaded rows with revised Units_Sold", changed,
-            "latest load wins", "info")
+    log.add(F, "duplicate Record_ID (reloaded rows)", int(dup.sum() - n_groups), "kept latest Load_Timestamp")
+    log.add(F, "reloaded rows with revised Units_Sold", changed, "latest load wins", "info")
 
     # ---- keys and labels
-    for col, fn, name in [("SKU_ID", normalize_sku, "SKU_ID"),
-                          ("Sales_Channel", normalize_channel, "Sales_Channel"),
-                          ("Customer_Name", normalize_customer, "Customer_Name")]:
+    for col, fn, name in [
+        ("SKU_ID", normalize_sku, "SKU_ID"),
+        ("Sales_Channel", normalize_channel, "Sales_Channel"),
+        ("Customer_Name", normalize_customer, "Customer_Name"),
+    ]:
         new = df[col].map(fn)
         if new.isna().any():
             raise ValueError(f"unmapped {name}: {df.loc[new.isna(), col].unique()[:10]}")
@@ -187,9 +224,24 @@ def clean_train(raw: pd.DataFrame, sku_master: pd.DataFrame, log: DQLog) -> pd.D
         agg.update(Units_Sold="sum", Revenue_USD="sum")
         df = df.groupby(key, as_index=False).agg(agg)
 
-    cols = ["Record_ID", "Date", "Year", "Month", "Product_Family", "Business_Unit", "SKU_ID",
-            "SKU_Description", "Customer_Name", "Sales_Channel", "Region", "Units_Sold",
-            "Unit_Price_USD", "Revenue_USD", "Load_Timestamp", "dq_flags"]
+    cols = [
+        "Record_ID",
+        "Date",
+        "Year",
+        "Month",
+        "Product_Family",
+        "Business_Unit",
+        "SKU_ID",
+        "SKU_Description",
+        "Customer_Name",
+        "Sales_Channel",
+        "Region",
+        "Units_Sold",
+        "Unit_Price_USD",
+        "Revenue_USD",
+        "Load_Timestamp",
+        "dq_flags",
+    ]
     out = df[cols].sort_values(key).reset_index(drop=True)
     log.add(F, "clean rows", len(out), "one row per Date-SKU-Region", "info")
     return out
@@ -239,8 +291,7 @@ def _reconcile_money(df: pd.DataFrame, log: DQLog) -> pd.DataFrame:
     base = price / np.where(sur, C.SURCHARGE["factor"], 1.0)
     pkey = df["SKU_ID"] + "|" + df["Year"].astype(str)
     valid = base > 0
-    ref = (base[valid].round(2).groupby(pkey[valid])
-           .agg(lambda x: x.value_counts().index[0])).rename("ref")
+    ref = (base[valid].round(2).groupby(pkey[valid]).agg(lambda x: x.value_counts().index[0])).rename("ref")
     ref_price = pkey.map(ref)
     # SKU-years without any valid price: nearest year scaled by 3.5%/yr
     if ref_price.isna().any():
@@ -263,12 +314,10 @@ def _reconcile_money(df: pd.DataFrame, log: DQLog) -> pd.DataFrame:
     for name, mk in kinds.items():
         log.add(F, f"Unit_Price_USD {name} unit error", (p_bad & mk).sum(), "set to SKU-year list price")
     other = p_bad & ~kinds["x100 (cents)"] & ~kinds["x10"]
-    log.add(F, "Unit_Price_USD in wrong currency / off list price", other.sum(),
-            "set to SKU-year list price")
+    log.add(F, "Unit_Price_USD in wrong currency / off list price", other.sum(), "set to SKU-year list price")
     _flag(df, p_bad, "price_error")
     zero_with_units = p_zero & (units.fillna(0) != 0)
-    log.add(F, "Unit_Price_USD zero/missing on a non-zero sale", zero_with_units.sum(),
-            "set to SKU-year list price")
+    log.add(F, "Unit_Price_USD zero/missing on a non-zero sale", zero_with_units.sum(), "set to SKU-year list price")
     _flag(df, zero_with_units, "price_missing")
 
     # ---- units vs revenue
@@ -285,6 +334,7 @@ def _reconcile_money(df: pd.DataFrame, log: DQLog) -> pd.DataFrame:
     level = units.where(agree & (units > 0)).groupby(series).transform("median")
 
     k = implied / units
+
     def near(x, v, tol=0.03):
         return (x / v - 1).abs() < tol
 
@@ -293,8 +343,9 @@ def _reconcile_money(df: pd.DataFrame, log: DQLog) -> pd.DataFrame:
     rec_zero = rec & (rev == 0)
     log.add(F, "Units_Sold placeholder '-'", placeholder.sum(), "treated as missing", "info")
     units = units.where(~rec, implied.round())
-    log.add(F, "missing Units_Sold recovered from Revenue / price", (rec & ~rec_zero).sum(),
-            "units = revenue / list price")
+    log.add(
+        F, "missing Units_Sold recovered from Revenue / price", (rec & ~rec_zero).sum(), "units = revenue / list price"
+    )
     log.add(F, "missing Units_Sold with zero revenue", rec_zero.sum(), "set to 0 (no order)")
     _flag(df, rec, "units_recovered")
     still = units.isna()
@@ -312,8 +363,12 @@ def _reconcile_money(df: pd.DataFrame, log: DQLog) -> pd.DataFrame:
     d_rev = (np.log((implied + 1) / (lvl + 1))).abs()
     use_rev = pow_mask & (d_rev < d_units)
     rev_wrong = pow_mask & ~use_rev
-    log.add(F, "Units_Sold power-of-ten error (revenue consistent with list price)",
-            use_rev.sum(), "units = revenue / list price")
+    log.add(
+        F,
+        "Units_Sold power-of-ten error (revenue consistent with list price)",
+        use_rev.sum(),
+        "units = revenue / list price",
+    )
     log.add(F, "Revenue_USD power-of-ten error", rev_wrong.sum(), "revenue recomputed")
     _flag(df, use_rev, "units_scale_error")
     _flag(df, rev_wrong, "revenue_scale_error")
@@ -347,10 +402,11 @@ def clean_macro(raw: pd.DataFrame, log: DQLog) -> pd.DataFrame:
         for f in (10.0, 100.0):
             for kk in (f, 1 / f):
                 cand = s * kk
-                hit = ((cand - local).abs() < (s - local).abs() / 4) & \
-                      ((cand - local).abs() <= local.abs().clip(lower=0.5) * 0.25)
+                hit = ((cand - local).abs() < (s - local).abs() / 4) & (
+                    (cand - local).abs() <= local.abs().clip(lower=0.5) * 0.25
+                )
                 if hit.any():
-                    log.add(F, f"{c} scale error (x{1/kk:g})", hit.sum(), "rescaled")
+                    log.add(F, f"{c} scale error (x{1 / kk:g})", hit.sum(), "rescaled")
                     s = s.where(~hit, cand)
         df[c] = s
     # 2019 Auto_Production_YoY_Pct stored as fraction (|x|<0.1 while 2020+ are percents)

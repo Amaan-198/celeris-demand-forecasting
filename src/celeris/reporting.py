@@ -4,6 +4,7 @@
 * ``detailed_forecast``     - P10/P50/P90, revenue and the flags that explain each row.
 * ``model_card``            - fitted effects, ensemble weights, interval calibration.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -31,8 +32,11 @@ def validate_submission(sub: pd.DataFrame, test: pd.DataFrame) -> None:
         problems.append(f"columns {list(sub.columns)}")
     if len(sub) != len(test):
         problems.append(f"{len(sub)} rows, test.csv has {len(test)}")
-    if not sub[["Date", "SKU_ID", "Region"]].reset_index(drop=True).equals(
-            test[["Date", "SKU_ID", "Region"]].reset_index(drop=True)):
+    if (
+        not sub[["Date", "SKU_ID", "Region"]]
+        .reset_index(drop=True)
+        .equals(test[["Date", "SKU_ID", "Region"]].reset_index(drop=True))
+    ):
         problems.append("keys are not the test rows in the same order")
     v = sub["Units_Sold_Forecast"]
     if v.isna().any() or (v < 0).any() or not pd.api.types.is_integer_dtype(v):
@@ -46,7 +50,9 @@ def list_prices(train_clean: pd.DataFrame, sku: pd.DataFrame, dates: pd.Series, 
     history take the price of the SKU they replace."""
     tr = train_clean[["Date", "SKU_ID", "Unit_Price_USD"]].dropna()
     last_year = tr.groupby("SKU_ID")["Date"].max().str[:4].astype(int)
-    price = tr[tr["Date"].str[:4].astype(int) == tr["SKU_ID"].map(last_year)].groupby("SKU_ID")["Unit_Price_USD"].median()
+    price = (
+        tr[tr["Date"].str[:4].astype(int) == tr["SKU_ID"].map(last_year)].groupby("SKU_ID")["Unit_Price_USD"].median()
+    )
     yr = dates.str[:4].astype(int).to_numpy()
     base = skus.map(last_year)
     base = base.fillna(skus.map(sku["Replaces_SKU"]).map(last_year)).fillna(yr.min()).astype(int).to_numpy()
@@ -57,11 +63,21 @@ def list_prices(train_clean: pd.DataFrame, sku: pd.DataFrame, dates: pd.Series, 
     return (p.to_numpy() * factor).round(2)
 
 
-def detailed_forecast(test: pd.DataFrame, keys: pd.DataFrame, pred: np.ndarray, model: Forecaster,
-                      intervals, ctx, train_clean: pd.DataFrame) -> pd.DataFrame:
+def detailed_forecast(
+    test: pd.DataFrame,
+    keys: pd.DataFrame,
+    pred: np.ndarray,
+    model: Forecaster,
+    intervals,
+    ctx,
+    train_clean: pd.DataFrame,
+) -> pd.DataFrame:
     sku = ctx.sku
-    det = test[["Date", "SKU_ID", "Region", "Customer_Name", "Sales_Channel", "Product_Family",
-                "Business_Unit"]].copy().reset_index(drop=True)
+    det = (
+        test[["Date", "SKU_ID", "Region", "Customer_Name", "Sales_Channel", "Product_Family", "Business_Unit"]]
+        .copy()
+        .reset_index(drop=True)
+    )
     det["Powertrain"] = det["SKU_ID"].map(sku["Powertrain_Application"])
     iv = intervals.apply(pred)
     det[["P10", "P50", "P90"]] = iv[["P10", "P50", "P90"]].round(1).to_numpy()
@@ -79,10 +95,16 @@ def detailed_forecast(test: pd.DataFrame, keys: pd.DataFrame, pred: np.ndarray, 
         det["lost_account"] = cal["lost"].reindex(k).fillna(False).astype(bool).to_numpy()
         det["new_series"] = ~k.isin(cal.index)
         hol = st.holidays
-        det["holiday_effect"] = ([float(np.exp(hol.log_effect(r, np.array([t]))[0]))
-                                  for r, t in zip(keys["Region"], keys["t"])] if hol else 1.0)
-        det["customer_event"] = [any(a <= t <= b for a, b in st.temp.get((c, r), []))
-                                 for c, r, t in zip(keys["Customer_Name"], keys["Region"], keys["t"])]
+        det["holiday_effect"] = (
+            [float(np.exp(hol.log_effect(r, np.array([t]))[0])) for r, t in zip(keys["Region"], keys["t"])]
+            if hol
+            else 1.0
+        )
+        det["customer_event"] = [
+            any(a <= t <= b for a, b in st.temp.get((c, r), []))
+            for c, r, t in zip(keys["Customer_Name"], keys["Region"], keys["t"])
+        ]
+        det["latent_demand"] = np.round(st.latent_forecast, 1)  # monthly demand before re-rendering
     for name, p in model.member_predictions().items():
         det[name] = np.round(p, 1)
     mask = model.knowledge_mask(keys)

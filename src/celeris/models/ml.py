@@ -18,6 +18,7 @@ month (on-cycle flag, months accumulated since the previous order, shutdown mont
 holiday and pre-buy effects at the target month, EV adoption index (target and change),
 product age / months to EOL, family, region, channel, customer, powertrain.
 """
+
 from __future__ import annotations
 
 import lightgbm as lgb
@@ -25,14 +26,13 @@ import numpy as np
 import pandas as pd
 
 from ..data import panel as P
-from . import structural as S
 from ..features.drivers import EVI, prebuy_features
 from ..features.holidays import HolidayModel, holiday_table
+from . import structural as S
 from .base import Forecaster
 
 KEY = ["SKU_ID", "Region"]
-CATS = ["Product_Family", "Region", "Sales_Channel", "Customer_Name", "Powertrain_Application",
-        "regime"]
+CATS = ["Product_Family", "Region", "Sales_Channel", "Customer_Name", "Powertrain_Application", "regime"]
 
 
 def _rolling_mean(X: np.ndarray, w: int) -> np.ndarray:
@@ -66,13 +66,30 @@ def _ewm_level(X: np.ndarray, half_life: float) -> np.ndarray:
 class LGBMForecaster(Forecaster):
     name = "lgbm"
 
-    def __init__(self, stride: int = 2, first_origin: int = 24, horizon: int = 19,
-                 params: dict | None = None, num_rounds: int = 600, seed: int = 0):
+    def __init__(
+        self,
+        stride: int = 2,
+        first_origin: int = 24,
+        horizon: int = 19,
+        params: dict | None = None,
+        num_rounds: int = 600,
+        seed: int = 0,
+    ):
         self.stride, self.first_origin, self.horizon = stride, first_origin, horizon
-        self.params = {"objective": "l1", "learning_rate": 0.04, "num_leaves": 63,
-                       "min_data_in_leaf": 300, "feature_fraction": 0.8,
-                       "bagging_fraction": 0.8, "bagging_freq": 1, "lambda_l2": 1.0,
-                       "verbose": -1, "num_threads": 0, "seed": seed, **(params or {})}
+        self.params = {
+            "objective": "l1",
+            "learning_rate": 0.04,
+            "num_leaves": 63,
+            "min_data_in_leaf": 300,
+            "feature_fraction": 0.8,
+            "bagging_fraction": 0.8,
+            "bagging_freq": 1,
+            "lambda_l2": 1.0,
+            "verbose": -1,
+            "num_threads": 0,
+            "seed": seed,
+            **(params or {}),
+        }
         self.num_rounds = num_rounds
 
     # ------------------------------------------------------------------ matrices
@@ -82,10 +99,17 @@ class LGBMForecaster(Forecaster):
         cal = S.calendars(hist, prm)
         hol = HolidayModel(holiday_table(self.events)).fit(hist, t0)
         L = S.delump(hist, cal, prm.carry, hol)
-        ser = hist.groupby(KEY, sort=True).agg(
-            t_first=("t", "min"), Customer_Name=("Customer_Name", "last"),
-            Sales_Channel=("Sales_Channel", "last"), Product_Family=("Product_Family", "first"),
-            Powertrain_Application=("Powertrain_Application", "first")).reset_index()
+        ser = (
+            hist.groupby(KEY, sort=True)
+            .agg(
+                t_first=("t", "min"),
+                Customer_Name=("Customer_Name", "last"),
+                Sales_Channel=("Sales_Channel", "last"),
+                Product_Family=("Product_Family", "first"),
+                Powertrain_Application=("Powertrain_Application", "first"),
+            )
+            .reset_index()
+        )
         sid = pd.Series(np.arange(len(ser)), index=pd.MultiIndex.from_frame(ser[KEY]))
         N, T = len(ser), t0 + 1
         lat = np.full((N, T), np.nan)
@@ -100,8 +124,8 @@ class LGBMForecaster(Forecaster):
         means = {w: _rolling_mean(lat, w) for w in (3, 6, 12, 24)}
         zero12 = _rolling_mean(np.where(np.isnan(tru), np.nan, (tru == 0).astype(float)), 12)
         llat = np.where(lat > 0, np.log(np.where(lat > 0, lat, 1)), np.nan)
-        m1, m2 = _rolling_mean(llat, 12), _rolling_mean(llat ** 2, 12)
-        vol12 = np.sqrt(np.clip(m2 - m1 ** 2, 0, None))
+        m1, m2 = _rolling_mean(llat, 12), _rolling_mean(llat**2, 12)
+        vol12 = np.sqrt(np.clip(m2 - m1**2, 0, None))
         shut = np.zeros((N, 12), dtype=bool)
         for k, sh in cal["shut"].items():
             if k in sid.index:
@@ -111,9 +135,23 @@ class LGBMForecaster(Forecaster):
         eol = ser["SKU_ID"].map(self.sku["EOL_Date"])
         eol_t = np.where(eol.notna(), P.month_index(eol.fillna("2100-01")), 10_000)
         hol_tab = hol.dense
-        return dict(t0=t0, ser=ser, sid=sid, lat=lat, tru=tru, reg=reg, lvl=lvl, means=means,
-                    zero12=zero12, vol12=vol12, shut=shut, lost=lost, launch=launch, eol_t=eol_t,
-                    hol=hol_tab)
+        return dict(
+            t0=t0,
+            ser=ser,
+            sid=sid,
+            lat=lat,
+            tru=tru,
+            reg=reg,
+            lvl=lvl,
+            means=means,
+            zero12=zero12,
+            vol12=vol12,
+            shut=shut,
+            lost=lost,
+            launch=launch,
+            eol_t=eol_t,
+            hol=hol_tab,
+        )
 
     def _features(self, M: dict, s_idx: np.ndarray, o: np.ndarray, Tt: np.ndarray) -> pd.DataFrame:
         ser = M["ser"].iloc[s_idx]
@@ -128,16 +166,23 @@ class LGBMForecaster(Forecaster):
             k = np.where((k == j) & ~prev_on, j + 1, k)
         moy = Tt % 12
         f = {
-            "h": Tt - o, "moy": moy, "log_level": np.log(lvl),
-            "r3": M["means"][3][s_idx, o] / lvl, "r6": M["means"][6][s_idx, o] / lvl,
-            "r12": M["means"][12][s_idx, o] / lvl, "r24": M["means"][24][s_idx, o] / lvl,
-            "zero12": M["zero12"][s_idx, o], "vol12": M["vol12"][s_idx, o],
-            "on_T": on_T.astype(int), "acc_T": k, "shut_T": M["shut"][s_idx, moy].astype(int),
-            "hol_T": np.array([M["hol"][r][t] if r in M["hol"] else 0.0
-                               for r, t in zip(ser["Region"], Tt)]),
+            "h": Tt - o,
+            "moy": moy,
+            "log_level": np.log(lvl),
+            "r3": M["means"][3][s_idx, o] / lvl,
+            "r6": M["means"][6][s_idx, o] / lvl,
+            "r12": M["means"][12][s_idx, o] / lvl,
+            "r24": M["means"][24][s_idx, o] / lvl,
+            "zero12": M["zero12"][s_idx, o],
+            "vol12": M["vol12"][s_idx, o],
+            "on_T": on_T.astype(int),
+            "acc_T": k,
+            "shut_T": M["shut"][s_idx, moy].astype(int),
+            "hol_T": np.array([M["hol"][r][t] if r in M["hol"] else 0.0 for r, t in zip(ser["Region"], Tt)]),
             "evi_T": self.macro[EVI].reindex(Tt).to_numpy(),
             "evi_d": self.macro[EVI].reindex(Tt).to_numpy() - self.macro[EVI].reindex(o).to_numpy(),
-            "age_T": Tt - M["launch"][s_idx], "to_eol": np.minimum(M["eol_t"][s_idx] - Tt, 60),
+            "age_T": Tt - M["launch"][s_idx],
+            "to_eol": np.minimum(M["eol_t"][s_idx] - Tt, 60),
             "series_age": o - ser["t_first"].to_numpy(),
         }
         pb = prebuy_features(Tt)
@@ -197,5 +242,8 @@ class LGBMForecaster(Forecaster):
 
     def info(self) -> dict:
         imp = pd.Series(self.model.feature_importance("gain"), self.model.feature_name())
-        return {"training_rows": int(self.n_train), "num_rounds": self.num_rounds,
-                "feature_importance_gain_share": (imp / imp.sum()).round(4).sort_values(ascending=False).to_dict()}
+        return {
+            "training_rows": int(self.n_train),
+            "num_rounds": self.num_rounds,
+            "feature_importance_gain_share": (imp / imp.sum()).round(4).sort_values(ascending=False).to_dict(),
+        }

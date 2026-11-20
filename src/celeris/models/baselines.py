@@ -1,4 +1,5 @@
 """Simple benchmark forecasters (backtest-compatible)."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -24,6 +25,7 @@ def flat_mean(window: int = 12):
         t0 = hist["t"].max()
         m = hist[hist["t"] > t0 - window].groupby(["SKU_ID", "Region"])["y"].mean()
         return keys.join(m.rename("f"), on=["SKU_ID", "Region"])["f"].fillna(0).to_numpy()
+
     fn.__name__ = f"flat_mean_{window}"
     return fn
 
@@ -35,7 +37,7 @@ def _croston_series(y: np.ndarray, alpha: float, variant: str) -> float:
     nz = np.flatnonzero(y > 0)
     if len(nz) == 0:
         return 0.0
-    if variant == "tsb":                       # Teunter-Syntetos-Babai: demand probability
+    if variant == "tsb":  # Teunter-Syntetos-Babai: demand probability
         p, z = 1.0 if y[0] > 0 else 0.0, y[nz[0]]
         for v in y:
             p = p + alpha * ((v > 0) - p)
@@ -43,7 +45,7 @@ def _croston_series(y: np.ndarray, alpha: float, variant: str) -> float:
                 z = z + alpha * (v - z)
         return p * z
     z, q, gap = y[nz[0]], float(nz[0] + 1), 1
-    for v in y[nz[0] + 1:]:
+    for v in y[nz[0] + 1 :]:
         if v > 0:
             z = z + alpha * (v - z)
             q = q + alpha * (gap - q)
@@ -56,15 +58,21 @@ def _croston_series(y: np.ndarray, alpha: float, variant: str) -> float:
 
 def croston(variant: str = "croston", alpha: float = 0.1, window: int = 48):
     """Croston-family forecaster on unconstrained demand (Requested where stockout)."""
+
     def fn(hist: pd.DataFrame, keys: pd.DataFrame) -> np.ndarray:
         t0 = hist["t"].max()
         h = hist[hist["t"] > t0 - window]
         y = h["Requested_Units"].where(h["stockout"], h["y"])
-        f = pd.Series({k: _croston_series(v, alpha, variant)
-                       for k, v in y.groupby([h["SKU_ID"], h["Region"]]).apply(np.asarray).items()},
-                      name="f")
+        f = pd.Series(
+            {
+                k: _croston_series(v, alpha, variant)
+                for k, v in y.groupby([h["SKU_ID"], h["Region"]]).apply(np.asarray).items()
+            },
+            name="f",
+        )
         f.index = f.index.set_names(["SKU_ID", "Region"])
         return keys.join(f, on=["SKU_ID", "Region"])["f"].fillna(0).to_numpy()
+
     fn.__name__ = variant
     return fn
 

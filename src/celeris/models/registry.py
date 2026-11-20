@@ -1,8 +1,9 @@
 """Model names -> constructors. Adding a model = one entry here (and its class).
 
-    from celeris.models.registry import build
-    model = build("ensemble", settings)       # a fresh, unfitted Forecaster
+from celeris.models.registry import build
+model = build("ensemble", settings)       # a fresh, unfitted Forecaster
 """
+
 from __future__ import annotations
 
 from typing import Callable
@@ -16,8 +17,7 @@ from .structural import StructuralForecaster
 
 def _ensemble(s) -> Forecaster:
     e = s.section("ensemble")
-    return Ensemble([build(m, s) for m in e["members"]], e["weights"],
-                    e.get("keep_structural_where_known", True))
+    return Ensemble([build(m, s) for m in e["members"]], e["weights"], e.get("keep_structural_where_known", True))
 
 
 BUILDERS: dict[str, Callable] = {

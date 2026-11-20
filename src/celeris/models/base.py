@@ -9,6 +9,7 @@
 The backtest, the final forecast and the ensemble only talk to this interface, so a new model is
 one class plus one line in ``models/registry.py``.
 """
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -22,12 +23,10 @@ class Forecaster(ABC):
     name: str = "model"
 
     @abstractmethod
-    def fit(self, hist: pd.DataFrame, ctx) -> "Forecaster":
-        ...
+    def fit(self, hist: pd.DataFrame, ctx) -> "Forecaster": ...
 
     @abstractmethod
-    def predict(self, keys: pd.DataFrame) -> np.ndarray:
-        ...
+    def predict(self, keys: pd.DataFrame) -> np.ndarray: ...
 
     def info(self) -> dict:
         return {}

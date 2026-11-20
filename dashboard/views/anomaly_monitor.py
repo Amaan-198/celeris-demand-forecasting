@@ -10,104 +10,208 @@ import ui
 reg = D.apply(D.register())
 h = D.apply(D.history())
 
-CAT = {"data_error": ("Data error, fixed", T.STATUS["critical"], "x"),
-       "real_event": ("Real event, modelled", T.FORECAST, "circle"),
-       "statistical": ("Outlier, kept", T.AMBER, "diamond"),
-       "master_data": ("Master-data conflict", T.SERIES[6], "square")}
+CAT = {
+    "data_error": ("Data error, fixed", T.STATUS["critical"], "x"),
+    "real_event": ("Real event, modelled", T.FORECAST, "circle"),
+    "statistical": ("Outlier, kept", T.AMBER, "diamond"),
+    "master_data": ("Master-data conflict", T.SERIES[6], "square"),
+}
 NICE = lambda t: t.replace("_", " ")  # noqa: E731
 
-ui.kpis([(CAT[c][0], f"{(reg['category'] == c).sum():,}", sub, c == "real_event") for c, sub in [
-    ("data_error", "rows corrected in cleaning"),
-    ("real_event", "stockouts, cycle changes, one-offs, events"),
-    ("statistical", "unusual but no error evidence"),
-    ("master_data", "SKU master contradicts transactions")]])
+ui.kpis(
+    [
+        (CAT[c][0], f"{(reg['category'] == c).sum():,}", sub, c == "real_event")
+        for c, sub in [
+            ("data_error", "rows corrected in cleaning"),
+            ("real_event", "stockouts, cycle changes, one-offs, events"),
+            ("statistical", "unusual but no error evidence"),
+            ("master_data", "SKU master contradicts transactions"),
+        ]
+    ]
+)
 
 # ---------------------------------------------------------------- series view
-ui.section("Flagged points on a series",
-           "Pick a series; the most eventful one is preselected. Hover a marker for its reason and action; "
-           "click a legend entry to hide that category.")
+ui.section(
+    "Flagged points on a series",
+    "Pick a series; the most eventful one is preselected. Hover a marker for its reason and action; "
+    "click a legend entry to hide that category.",
+)
 series_reg = reg.dropna(subset=["SKU_ID", "Region", "Date_From"])
-rank = series_reg[series_reg["category"] != "data_error"].groupby(["SKU_ID", "Region"]).size() \
-    .sort_values(ascending=False)
+rank = (
+    series_reg[series_reg["category"] != "data_error"].groupby(["SKU_ID", "Region"]).size().sort_values(ascending=False)
+)
 all_series = sorted(set(zip(h["SKU_ID"], h["Region"])))
 if not all_series:
     st.info("No series for this selection. Clear a filter to see more.")
     st.stop()
 default = rank.index[0] if len(rank) else all_series[0]
 c1, _ = st.columns([1.3, 2])
-sel = c1.selectbox("Series", all_series, index=all_series.index(default),
-                   format_func=lambda k: f"{k[0]}, {k[1]} ({rank.get(k, 0)} events)")
-cats = list(CAT)                                   # the chart legend toggles categories
+sel = c1.selectbox(
+    "Series",
+    all_series,
+    index=all_series.index(default),
+    format_func=lambda k: f"{k[0]}, {k[1]} ({rank.get(k, 0)} events)",
+)
+cats = list(CAT)  # the chart legend toggles categories
 
 s = h[(h["SKU_ID"] == sel[0]) & (h["Region"] == sel[1])].sort_values("Date")
 s = s.assign(dt=pd.to_datetime(s["Date"]))
 a = series_reg[(series_reg["SKU_ID"] == sel[0]) & (series_reg["Region"] == sel[1])]
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=s["dt"], y=s["Units_Sold"], name="Shipped", mode="lines",
-                         line=dict(color=T.HISTORY, width=1.6), hovertemplate="%{y:,.0f} shipped<extra></extra>"))
+fig.add_trace(
+    go.Scatter(
+        x=s["dt"],
+        y=s["Units_Sold"],
+        name="Shipped",
+        mode="lines",
+        line=dict(color=T.HISTORY, width=1.6),
+        hovertemplate="%{y:,.0f} shipped<extra></extra>",
+    )
+)
 if s["stockout"].any():
-    req = s["Demand"].where(s["stockout"] | s["stockout"].shift(-1, fill_value=False)
-                            | s["stockout"].shift(1, fill_value=False))
-    fig.add_trace(go.Scatter(x=s["dt"], y=req, name="Requested (stockout months)", mode="lines",
-                             line=dict(color=T.STATUS["critical"], width=1.3, dash="dot"),
-                             hovertemplate="%{y:,.0f} requested<extra></extra>"))
+    req = s["Demand"].where(
+        s["stockout"] | s["stockout"].shift(-1, fill_value=False) | s["stockout"].shift(1, fill_value=False)
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=s["dt"],
+            y=req,
+            name="Requested (stockout months)",
+            mode="lines",
+            line=dict(color=T.STATUS["critical"], width=1.3, dash="dot"),
+            hovertemplate="%{y:,.0f} requested<extra></extra>",
+        )
+    )
 yv = s.set_index("Date")["Demand"]
 for c in cats:
     d = a[a["category"] == c].copy()
     if d.empty:
         continue
     d["y"] = d["Date_From"].map(yv).fillna(0)
-    fig.add_trace(go.Scatter(
-        x=pd.to_datetime(d["Date_From"]), y=d["y"], mode="markers", name=CAT[c][0],
-        marker=dict(size=10, color=CAT[c][1], symbol=CAT[c][2], line=dict(color="white", width=1.5)),
-        customdata=d[["type", "reason", "action"]].fillna("").map(lambda v: str(v).replace("_", " ")),
-        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Action: %{customdata[2]}<extra></extra>"))
-fig.update_layout(height=380, hovermode="closest", title=f"{sel[0]} in {sel[1]}",
-                  xaxis=dict(type="date"), yaxis=dict(rangemode="tozero"))
+    fig.add_trace(
+        go.Scatter(
+            x=pd.to_datetime(d["Date_From"]),
+            y=d["y"],
+            mode="markers",
+            name=CAT[c][0],
+            marker=dict(size=10, color=CAT[c][1], symbol=CAT[c][2], line=dict(color="white", width=1.5)),
+            customdata=d[["type", "reason", "action"]].fillna("").map(lambda v: str(v).replace("_", " ")),
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Action: %{customdata[2]}<extra></extra>",
+        )
+    )
+fig.update_layout(
+    height=380,
+    hovermode="closest",
+    title=f"{sel[0]} in {sel[1]}",
+    xaxis=dict(type="date"),
+    yaxis=dict(rangemode="tozero"),
+)
 ui.chart(fig)
-facts = reg[(reg["SKU_ID"] == sel[0]) & (reg["Region"] == sel[1]) &
-            reg["type"].isin(["holiday_shutdown", "lost_account", "ordering_cycle_change", "customer_switch"])]
+facts = reg[
+    (reg["SKU_ID"] == sel[0])
+    & (reg["Region"] == sel[1])
+    & reg["type"].isin(["holiday_shutdown", "lost_account", "ordering_cycle_change", "customer_switch"])
+]
 if len(facts):
-    st.markdown("".join(f"<div class='attn' style='margin-bottom:6px'><b>{NICE(t).capitalize()}.</b> {r}</div>"
-                        for t, r in zip(facts["type"], facts["reason"])), unsafe_allow_html=True)
+    st.markdown(
+        "".join(
+            f"<div class='attn' style='margin-bottom:6px'><b>{NICE(t).capitalize()}.</b> {r}</div>"
+            for t, r in zip(facts["type"], facts["reason"])
+        ),
+        unsafe_allow_html=True,
+    )
 
 # ---------------------------------------------------------------- summary
-ui.section("What was flagged", "Entries by type. Data errors are counted per corrected row; events per "
-                               "series-month or per calendar event.")
-summ = (reg.assign(type=reg["type"].where(~reg["type"].str.startswith("event_"), "calendar event"))
-        .groupby(["category", "type"]).size().rename("n").reset_index())
+ui.section(
+    "What was flagged",
+    "Entries by type. Data errors are counted per corrected row; events per series-month or per calendar event.",
+)
+summ = (
+    reg.assign(type=reg["type"].where(~reg["type"].str.startswith("event_"), "calendar event"))
+    .groupby(["category", "type"])
+    .size()
+    .rename("n")
+    .reset_index()
+)
 summ = summ.sort_values(["category", "n"], ascending=[False, True])
 fig = go.Figure()
 for c in ["data_error", "real_event", "statistical", "master_data"]:
     d = summ[summ["category"] == c]
     if len(d):
-        fig.add_trace(go.Bar(x=d["n"], y=d["type"].map(NICE), orientation="h", name=CAT[c][0],
-                             marker=dict(color=CAT[c][1]), text=[f"{v:,}" for v in d["n"]], textposition="outside",
-                             cliponaxis=False, hovertemplate="%{y}: %{x:,}<extra></extra>"))
-fig.update_layout(height=40 + 22 * len(summ), hovermode="closest", bargap=0.25,
-                  xaxis=CH.log_axis("entries (log scale)"), yaxis=dict(ticksuffix="  "),
-                  legend=dict(traceorder="normal"))
+        fig.add_trace(
+            go.Bar(
+                x=d["n"],
+                y=d["type"].map(NICE),
+                orientation="h",
+                name=CAT[c][0],
+                marker=dict(color=CAT[c][1]),
+                text=[f"{v:,}" for v in d["n"]],
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate="%{y}: %{x:,}<extra></extra>",
+            )
+        )
+fig.update_layout(
+    height=40 + 22 * len(summ),
+    hovermode="closest",
+    bargap=0.25,
+    xaxis=CH.log_axis("entries (log scale)"),
+    yaxis=dict(ticksuffix="  "),
+    legend=dict(traceorder="normal"),
+)
 ui.chart(fig)
 
 # ---------------------------------------------------------------- register
 ui.section("Anomaly register", "The full machine-readable register is outputs/anomalies/anomaly_register.csv.")
-scope = st.segmented_control("Rows", ["This series", "Whole register"], default="This series",
-                             label_visibility="collapsed")
+scope = st.segmented_control(
+    "Rows", ["This series", "Whole register"], default="This series", label_visibility="collapsed"
+)
 view = reg[(reg["SKU_ID"] == sel[0]) & (reg["Region"] == sel[1])] if scope != "Whole register" else reg
 types = st.multiselect("Type", sorted(view["type"].unique()), format_func=NICE, placeholder="All types")
 if types:
     view = view[view["type"].isin(types)]
-cols = ["anomaly_id", "category", "type", "Date_From", "Date_To", "SKU_ID", "Region", "Customer_Name",
-        "observed", "expected", "reason", "action", "file"]
-tab = view[cols].head(5000).assign(
-    category=lambda d: d["category"].map(lambda c: CAT.get(c, (c,))[0]), type=lambda d: d["type"].map(NICE),
-    observed=lambda d: pd.to_numeric(d["observed"], errors="coerce"),
-    expected=lambda d: pd.to_numeric(d["expected"], errors="coerce"))
-ui.table(ui.dashes(tab), 12,
-             column_config={"anomaly_id": "id", "observed": st.column_config.NumberColumn(format="%.0f"),
-                            "expected": st.column_config.NumberColumn(format="%.0f"), "Date_From": "from", "Date_To": "to", "SKU_ID": "SKU",
-                            "Region": "region", "Customer_Name": "customer",
-                            "reason": st.column_config.TextColumn("reason", width="large"),
-                            "action": st.column_config.TextColumn("action", width="medium")})
-ui.note(f"{len(view):,} entries" + (" (first 5,000 shown; download the full file on the Data download page)."
-                                    if len(view) > 5000 else "."))
+cols = [
+    "anomaly_id",
+    "category",
+    "type",
+    "Date_From",
+    "Date_To",
+    "SKU_ID",
+    "Region",
+    "Customer_Name",
+    "observed",
+    "expected",
+    "reason",
+    "action",
+    "file",
+]
+tab = (
+    view[cols]
+    .head(5000)
+    .assign(
+        category=lambda d: d["category"].map(lambda c: CAT.get(c, (c,))[0]),
+        type=lambda d: d["type"].map(NICE),
+        observed=lambda d: pd.to_numeric(d["observed"], errors="coerce"),
+        expected=lambda d: pd.to_numeric(d["expected"], errors="coerce"),
+    )
+)
+ui.table(
+    ui.dashes(tab),
+    12,
+    column_config={
+        "anomaly_id": "id",
+        "observed": st.column_config.NumberColumn(format="%.0f"),
+        "expected": st.column_config.NumberColumn(format="%.0f"),
+        "Date_From": "from",
+        "Date_To": "to",
+        "SKU_ID": "SKU",
+        "Region": "region",
+        "Customer_Name": "customer",
+        "reason": st.column_config.TextColumn("reason", width="large"),
+        "action": st.column_config.TextColumn("action", width="medium"),
+    },
+)
+ui.note(
+    f"{len(view):,} entries"
+    + (" (first 5,000 shown; download the full file on the Data download page)." if len(view) > 5000 else ".")
+)

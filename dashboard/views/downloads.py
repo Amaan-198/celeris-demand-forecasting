@@ -10,10 +10,14 @@ def csv_bytes(name: str, filt: tuple) -> bytes:
 
 
 ITEMS = {
-    "forecast_detailed.csv": ("Forecast with P10/P50/P90, revenue and explanation flags",
-                              lambda: D.apply(D.forecast())),
-    "submission.csv": ("Submission file: Date, SKU_ID, Region, Units_Sold_Forecast",
-                       lambda: D.apply(D.forecast())[["Date", "SKU_ID", "Region", "Units_Sold_Forecast"]]),
+    "forecast_detailed.csv": (
+        "Forecast with P10/P50/P90, revenue and explanation flags",
+        lambda: D.apply(D.forecast()),
+    ),
+    "submission.csv": (
+        "Submission file: Date, SKU_ID, Region, Units_Sold_Forecast",
+        lambda: D.apply(D.forecast())[["Date", "SKU_ID", "Region", "Units_Sold_Forecast"]],
+    ),
     "history_clean.csv": ("Clean history with unconstrained demand", lambda: D.apply(D.history())),
     "anomaly_register.csv": ("Anomaly register", lambda: D.apply(D.register())),
     "backtest_rows.csv": ("Backtest forecasts and actuals, all methods", lambda: D.apply(D.backtest()[0])),
@@ -21,8 +25,11 @@ ITEMS = {
     "intermittency.csv": ("Ordering cycle and intermittency class per series", lambda: D.insights("intermittency.csv")),
 }
 
-st.markdown(f"<div class='lede'>Extracts follow the filters above ({D.filter_caption()}). Files are "
-            "generated when you click.</div>", unsafe_allow_html=True)
+st.markdown(
+    f"<div class='lede'>Extracts follow the filters above ({D.filter_caption()}). Files are "
+    "generated when you click.</div>",
+    unsafe_allow_html=True,
+)
 filt = tuple((k, tuple(v)) for k, v in D.active_filters().items())
 for name, (label, fn) in ITEMS.items():
     c1, c2 = st.columns([5, 1], vertical_alignment="center")
@@ -30,6 +37,7 @@ for name, (label, fn) in ITEMS.items():
     c2.download_button("Download", lambda n=name: csv_bytes(n, filt), name, "text/csv", key=name, width="stretch")
 c1, c2 = st.columns([5, 1], vertical_alignment="center")
 c1.markdown("**Data-quality report**  \n<span class='note'>data_quality.json</span>", unsafe_allow_html=True)
-c2.download_button("Download", D.A.path("dq_report").read_bytes(), "data_quality.json",
-                   "application/json", width="stretch")
+c2.download_button(
+    "Download", D.A.path("dq_report").read_bytes(), "data_quality.json", "application/json", width="stretch"
+)
 ui.note("Everything here is written by python -m celeris.pipeline; nothing in the dashboard is typed in by hand.")

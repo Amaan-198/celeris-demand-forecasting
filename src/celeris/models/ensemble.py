@@ -5,6 +5,7 @@ the window, a launch without history, a phase-out, a lost account - the anchor's
 because the other members cannot see those events. The same rule runs in the backtest and in the
 final forecast.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -16,8 +17,7 @@ from .base import Forecaster
 class Ensemble(Forecaster):
     name = "ensemble"
 
-    def __init__(self, members: list[Forecaster], weights: list[float],
-                 keep_anchor_where_known: bool = True):
+    def __init__(self, members: list[Forecaster], weights: list[float], keep_anchor_where_known: bool = True):
         if len(members) != len(weights):
             raise ValueError("ensemble: one weight per member")
         total = float(sum(weights))
@@ -46,6 +46,8 @@ class Ensemble(Forecaster):
         return dict(self._preds)
 
     def info(self) -> dict:
-        return {"weights": {m.name: w for m, w in zip(self.members, self.weights)},
-                "keep_anchor_where_known": self.keep,
-                "members": {m.name: m.info() for m in self.members}}
+        return {
+            "weights": {m.name: w for m, w in zip(self.members, self.weights)},
+            "keep_anchor_where_known": self.keep,
+            "members": {m.name: m.info() for m in self.members},
+        }
