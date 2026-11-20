@@ -1,0 +1,72 @@
+import numpy as np
+import pandas as pd
+
+from celeris import customer_events as CE
+from celeris import holidays as H
+from celeris import panel as P
+from celeris import structural as S
+
+
+def _events(rows):
+    cols = ["Event_ID", "Start_Date", "End_Date", "Scope_Type", "Scope_Value", "Event_Type",
+            "Description", "Start_Month", "End_Month"]
+    return pd.DataFrame(rows, columns=cols)
+
+
+def test_on_mask_cycles():
+    t = np.arange(6)
+    assert P.on_mask("M", t).all()
+    assert list(P.on_mask("B1", t)) == [False, True, False, True, False, True]
+    assert list(P.on_mask("Q0", t)) == [True, False, False, True, False, False]
+    assert list(P.on_mask("T2", t)) == [True, True, False, True, True, False]
+
+
+def test_viterbi_finds_quarterly_phase_and_switch():
+    y = np.array([0, 90, 0, 0, 90, 0, 0, 90, 0] + [30] * 12, dtype=float)
+    path = np.array(P.STATES)[P.viterbi_regimes(0, y)]
+    assert path[0] == "Q1" and path[-1] == "M"
+
+
+def test_render_accumulates_lumps():
+    t = np.arange(13, 19)                      # origin 12 (2020-01, on-cycle for Q0)
+    out = S.render(t, np.full(6, 10.0), "Q0", (), 0.3, 12, 10.0)
+    assert list(out) == [0, 0, 30, 0, 0, 30]   # orders at t=15, 18 collect 3 months each
+
+
+def test_render_holiday_factor_and_shutdown():
+    t = np.arange(1, 13)
+    out = S.render(t, np.full(12, 10.0), "M", (6,), 0.5, 0, 10.0,
+                   hfac=lambda tt: np.where(tt == 3, 0.5, 1.0))
+    assert out[2] == 5.0                       # holiday month: half demand
+    assert out[5] == 0.0                       # shutdown month (moy 6): no order
+    assert out[6] == 10.0 + 0.5 * 10.0         # next order collects the carried share
+
+
+def test_holiday_table_day_fractions():
+    ev = _events([["E1", "2024-02-10", "2024-02-19", "Region", "Asia Pacific", "Holiday",
+                   "Lunar New Year holiday period", "2024-02", "2024-02"],
+                  ["E2", "2024-08", "2024-08", "Region", "Europe", "Holiday",
+                   "European summer plant shutdowns", "2024-08", "2024-08"]])
+    tab = H.holiday_table(ev).set_index(["kind"])
+    assert np.isclose(tab.loc["LNY", "frac"], 10 / 29)       # leap February
+    assert tab.loc["EU_SUM", "frac"] == 1.0
+    X = H.features(H.holiday_table(ev), np.array(["Europe", "Europe"]),
+                   P.month_index(["2024-08", "2024-09"]))
+    # EU_SUM lag0 / lag1 columns
+    k = H.KINDS.index("EU_SUM") * len(H.LAGS)
+    assert list(X[:, k]) == [1.0, 0.0] and list(X[:, k + 1]) == [0.0, 1.0]
+
+
+def test_customer_events_parse():
+    ev = _events([["E1", "2027-07", "2027-08", "Customer", "Orion Driveline | North America",
+                   "Customer Event", "Planned retooling shutdown", "2027-07", "2027-08"],
+                  ["E2", "2025-09", None, "Customer", "Helios Auto Parts | India",
+                   "Customer Event", "second assembly line", "2025-09", None]])
+    a, b = CE.parse(ev)
+    assert (a.customer, a.region, a.t_end - a.t_start) == ("Orion Driveline", "North America", 1)
+    assert b.t_end is None and b.region == "India"
+
+
+def test_ramp_effect_bounds():
+    ramp = np.array([-1.0, -0.5, -0.1])
+    assert list(S.ramp_effect(ramp, np.array([-1, 0, 2, 3]))) == [0.0, -1.0, -0.1, 0.0]

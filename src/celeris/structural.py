@@ -16,6 +16,7 @@ import pandas as pd
 
 from . import panel as P
 from .drivers import DriverConfig, DriverModel, macro_table
+from . import customer_events as CE
 from .holidays import HolidayModel, holiday_table
 
 KEY = ["SKU_ID", "Region"]
@@ -31,10 +32,8 @@ class Params:
     half_life: float = 12.0     # exponential recency weighting of the level (months, 0 = off)
     holidays: bool = True       # regional holiday effects from the events calendar
     regional_season: bool = False  # region x month-of-year seasonal deviations
-    trend_shrink: float = 0.0   # SKU-pooled log-linear trend multiplier (0 = off)
-    trend_window: int = 36      # months used to estimate the trend
-    trend_cap: float = 0.02     # max |trend| per month (log)
-    trend_relative: bool = True  # trend relative to the product family's mean trend
+    customer_events: bool = True  # customer strikes/shutdowns (learned factor) + level breaks
+    break_min_months: int = 6   # months after a permanent break needed to re-estimate the level
     fade_months: int = 6        # phase-out profile length before EOL (0 = off)
     cold_start: bool = True     # forecast series without history (new launches)
     cold_scale: float = 0.6     # calibration of the cold-start level prior (backtested)
@@ -222,8 +221,26 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
         fade = fit_fade(L, attrs, dm, eol_t, t0, p.fade_months) if p.fade_months else None
         fn.ramp, fn.fade = ramp, fade
 
-        def effect(sku_id, fam, pt, t):
+        # customer events: temporary (factor learned from past events) and permanent breaks
+        cevs = CE.parse(events) if (p.customer_events and events is not None) else []
+        ev_factor = CE.fit_temporary_factor(hist, cevs, t0) if cevs else None
+        fn.event_factor = ev_factor
+        cust = hist.dropna(subset=["Customer_Name"]).groupby(KEY)["Customer_Name"].last()
+        if "Customer_Name" in keys:
+            cust = keys.dropna(subset=["Customer_Name"]).groupby(KEY)["Customer_Name"].last()                 .combine_first(cust)
+        temp = {}
+        breaks = {}
+        for e in cevs:
+            if e.t_end is None:
+                breaks[(e.customer, e.region)] = e.t_start
+            elif ev_factor is not None:
+                temp.setdefault((e.customer, e.region), []).append((e.t_start, e.t_end))
+
+        def effect(sku_id, fam, pt, t, k=None):
             e = dm.log_effect(fam, pt, t)
+            if k is not None and temp and k in cust.index:
+                for a_, b_ in temp.get((cust[k], k[1]), []):
+                    e = e + np.where((t >= a_) & (t <= b_), ev_factor, 0.0)
             if ramp is not None and sku_id in launch_t.index:
                 e = e + ramp_effect(ramp, t - launch_t[sku_id])
             if fade is not None and sku_id in eol_t.index:
@@ -233,7 +250,7 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
         Lw = L[L["t"] > t0 - p.window]
         pred = np.zeros(len(keys))
         lw_groups = Lw.groupby(KEY)
-        # pass 1: per-series level (and trend statistics)
+        # pass 1: per-series level
         fits = {}
         for k, idx in keys.groupby(KEY).indices.items():
             if k not in cal.index or cal.at[k, "lost"]:
@@ -243,8 +260,11 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
             except KeyError:
                 continue
             fam, pt = attrs.loc[k[0]]
+            tb = breaks.get((cust.get(k), k[1]))
+            if tb is not None and tb <= t0 and t0 - tb + 1 >= p.break_min_months:
+                sub = sub[sub["t"] >= tb]
             th = sub["t"].to_numpy()
-            g_hist = np.exp(effect(k[0], fam, pt, th))
+            g_hist = np.exp(effect(k[0], fam, pt, th, k))
             lat = sub["latent"].to_numpy()
             if p.clip_mult > 0:
                 med = np.median(lat[lat > 0]) if (lat > 0).any() else 0.0
@@ -253,36 +273,7 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
             if p.half_life > 0:
                 w = w * 0.5 ** ((t0 - th) / p.half_life)
             base = (lat * w).sum() / (w * g_hist).sum()
-            tbar = (w * g_hist * th).sum() / (w * g_hist).sum()   # effective date of the level
-            sxy = sxx = 0.0
-            if p.trend_shrink > 0:
-                m = (lat > 0) & (th > t0 - p.trend_window)
-                if m.sum() >= 12:
-                    x = th[m] - th[m].mean()
-                    yv = np.log(lat[m] / g_hist[m])
-                    sxy, sxx = float((x * (yv - yv.mean())).sum()), float((x * x).sum())
-            fits[k] = (idx, fam, pt, base, tbar, sxy, sxx)
-        # SKU-pooled trend (lifecycle drift is shared by a SKU's regions)
-        slope = {}
-        if p.trend_shrink > 0:
-            acc = {}
-            for k, f in fits.items():
-                a = acc.setdefault(k[0], [0.0, 0.0])
-                a[0] += f[5]
-                a[1] += f[6]
-            raw = {s_: a[0] / a[1] for s_, a in acc.items() if a[1] > 0}
-            if p.trend_relative:   # remove the family-wide (market-cycle) slope
-                fam_of = attrs["Product_Family"]
-                fsum = {}
-                for s_, a in acc.items():
-                    if a[1] > 0:
-                        f = fsum.setdefault(fam_of[s_], [0.0, 0.0])
-                        f[0] += a[0]
-                        f[1] += a[1]
-                raw = {s_: v - fsum[fam_of[s_]][0] / fsum[fam_of[s_]][1] for s_, v in raw.items()}
-            slope = {s_: p.trend_shrink * v for s_, v in raw.items()}
-            slope = {s_: float(np.clip(b, -p.trend_cap, p.trend_cap)) for s_, b in slope.items()}
-        fn.slopes = slope
+            fits[k] = (idx, fam, pt, base)
         # cold start: series with no history -> regional median mature level of young SKUs
         if p.cold_start:
             young = L[L["SKU_ID"].isin(launch_t.index)].copy()
@@ -303,17 +294,16 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
                     continue
                 fam, pt = attrs.loc[k[0]]
                 base = p.cold_scale * np.exp(prior[k[1]] - dm.log_effect(fam, pt, np.array([t0]))[0])
-                fits[k] = (idx, fam, pt, float(base), float(t0), 0.0, 0.0)
+                fits[k] = (idx, fam, pt, float(base))
         fn.cold_prior = prior if p.cold_start else None
         fn.cold_lv = lv if p.cold_start else None
         # pass 2: project and render
-        for k, (idx, fam, pt, base, tbar, _, _) in fits.items():
-            b = slope.get(k[0], 0.0)
+        for k, (idx, fam, pt, base) in fits.items():
             tf = keys["t"].to_numpy()[idx]
             o = np.argsort(tf)
 
             def lvl(t):
-                return base * p.shrink * np.exp(effect(k[0], fam, pt, t) + b * (t - tbar))
+                return base * p.shrink * np.exp(effect(k[0], fam, pt, t, k))
             D = lvl(tf[o])
             if k[0] in eol_t.index:
                 D = np.where(tf[o] > eol_t[k[0]], 0.0, D)
