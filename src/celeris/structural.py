@@ -26,6 +26,7 @@ KEY = ["SKU_ID", "Region"]
 class Params:
     window: int = 48            # months of history used for the level
     carry: float = 0.3          # share of a shutdown month's demand added to the next order
+    dead_months: int = 9        # no orders at all in this many months => lost account
     lost_after: int = 4         # consecutive zero on-months (non-shutdown) => lost account
     shrink: float = 1.0         # global multiplier (median adjustment for WAPE)
     clip_mult: float = 3.0      # clip latent > clip_mult x series median (0 = off); one-offs
@@ -122,6 +123,11 @@ def calendars(hist: pd.DataFrame, p: Params) -> pd.DataFrame:
                 shut.append(m)
         cand = np.where(on & ~np.isnan(y) & ~np.isin(moy, shut))[0]
         lost = len(cand) >= p.lost_after and (y[cand[-p.lost_after:]] == 0).all()
+        # an account with no orders for longer than any cycle + shutdown is lost too (the shutdown
+        # detection above would otherwise mark every month of a dead series as a "shutdown")
+        last = ~np.isnan(y) & (t > t_end - p.dead_months)
+        if last.sum() >= 6 and (y[last] == 0).all():
+            lost = True
         rec.append((*k, sub["regime"].iloc[-1], tuple(shut), lost, int(t[0])))
     return pd.DataFrame(rec, columns=[*KEY, "regime", "shut", "lost", "t_first"]).set_index(KEY)
 
@@ -176,7 +182,7 @@ def render(t_future: np.ndarray, D: np.ndarray, regime: str, shut: tuple, carry:
     t_prev = t_origin
     while not P.on_mask(regime, np.array([t_prev]))[0] or (t_prev % 12 in shut):
         t_prev -= 1
-        if t_origin - t_prev > 12:
+        if t_origin - t_prev >= 3:          # never carry in more than one cycle
             break
     acc = D_origin * (t_origin - t_prev)
     for i in range(len(t_all)):

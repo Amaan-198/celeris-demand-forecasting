@@ -1,4 +1,4 @@
-"""Visual system: validated categorical palette, chart chrome, Plotly template."""
+"""Visual system: validated categorical palette, chart chrome, Plotly template, page CSS."""
 from __future__ import annotations
 
 import plotly.graph_objects as go
@@ -19,37 +19,84 @@ COLOR = {**{f: SERIES[i] for i, f in enumerate(FAMILIES)},
          **{c: SERIES[i] for i, c in enumerate(CHANNELS)},
          **{p: SERIES[i] for i, p in enumerate(POWERTRAINS)}}
 
-INK, INK2, MUTED = "#0b0b0b", "#52514e", "#898781"
-GRID, AXIS, SURFACE = "#e1e0d9", "#c3c2b7", "#fcfcfb"
-HISTORY = "#52514e"          # history line (neutral ink)
-FORECAST = "#2a78d6"         # forecast line (series blue)
-BAND = "rgba(42,120,214,0.16)"
+# Design tokens: drafting-film paper, graphite ink, steel, rules; forecast blue; safety amber
+# reserved for "needs a planner's attention".
+PAPER, INK, INK2, MUTED = "#f3f5f4", "#1f252b", "#5c6873", "#8a949c"
+RULE, GRID, AXIS, SURFACE, PAGE = "#d8dddb", "#e3e7e5", "#b9c1c4", "#f3f5f4", "#f3f5f4"
+AMBER = "#e3a21a"
+HISTORY = "#1f252b"          # history line (graphite)
+FORECAST = "#2a6fd0"         # forecast line
+BAND = "rgba(42,111,208,0.16)"
+HATCH = "rgba(42,111,208,0.22)"
+SOFT = "#a9c4ea"             # secondary / comparison bars
 STATUS = {"good": "#0ca30c", "warning": "#fab219", "serious": "#ec835a", "critical": "#d03b3b"}
-SEQ = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
-DIVERGING = [[0, "#d03b3b"], [0.5, "#f0efec"], [1, "#2a78d6"]]
+SEQ = ["#f1f6fd", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
+DIVERGING = [[0, "#c43c3c"], [0.5, "#f3f2ef"], [1, "#2a78d6"]]
+FONT = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+FONT_COND = '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif'
 
 pio.templates["celeris"] = go.layout.Template(layout=go.Layout(
-    font=dict(family='system-ui, -apple-system, "Segoe UI", sans-serif', size=13, color=INK2),
-    paper_bgcolor=SURFACE, plot_bgcolor=SURFACE, colorway=SERIES,
-    margin=dict(l=8, r=8, t=40, b=8),
-    title=dict(font=dict(size=15, color=INK), x=0, xanchor="left"),
-    xaxis=dict(showgrid=False, linecolor=AXIS, ticks="outside", tickcolor=AXIS,
-               tickfont=dict(color=MUTED)),
-    yaxis=dict(gridcolor=GRID, zeroline=False, linecolor=AXIS, tickfont=dict(color=MUTED)),
-    legend=dict(orientation="h", y=-0.15, x=0, font=dict(color=INK2), title=None),
-    hoverlabel=dict(bgcolor="white", font=dict(color=INK), bordercolor=GRID),
+    font=dict(family=FONT, size=12.5, color=INK2),
+    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", colorway=SERIES,
+    margin=dict(l=14, r=14, t=44, b=30),
+    title=dict(font=dict(size=13.5, color=INK, family=FONT), x=0, xref="paper", xanchor="left", y=0.975,
+               yanchor="top", pad=dict(l=2)),
+    xaxis=dict(automargin=True, showgrid=False, linecolor=AXIS, ticks="outside", tickcolor=AXIS, ticklen=4,
+               tickfont=dict(color=MUTED), showspikes=True, spikemode="across", spikesnap="cursor",
+               spikecolor=AXIS, spikethickness=1, spikedash="solid"),
+    yaxis=dict(automargin=True, gridcolor=GRID, zeroline=False, linecolor=SURFACE, tickfont=dict(color=MUTED),
+               title=dict(font=dict(color=MUTED, size=11.5))),
+    legend=dict(orientation="h", y=1.02, yanchor="bottom", x=1, xanchor="right",
+                font=dict(color=INK2, size=11.5), title=None, bgcolor="rgba(0,0,0,0)"),
+    hoverlabel=dict(bgcolor="white", font=dict(color=INK, family=FONT, size=12), bordercolor=RULE),
     hovermode="x unified",
+    bargap=0.28,
 ))
 pio.templates.default = "celeris"
 
+PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"],
+               "toImageButtonOptions": {"format": "png", "scale": 2}}
+
 CSS = """
 <style>
-.block-container {padding-top: 1.6rem; max-width: 1400px;}
-div[data-testid="stMetric"] {background:#fcfcfb; border:1px solid rgba(11,11,11,0.08);
-  border-radius:10px; padding:12px 16px;}
-div[data-testid="stMetricLabel"] p {color:#52514e; font-size:0.82rem;}
-.cap {color:#52514e; font-size:0.85rem; margin-top:-0.4rem;}
-.pill {display:inline-block; padding:1px 8px; border-radius:999px; font-size:0.75rem;
-  border:1px solid rgba(11,11,11,0.15); color:#52514e; margin-right:4px;}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap');
+html, body, [class*="st-"], .stMarkdown, button, input, textarea { font-family: %(font)s; }
+.stApp { background: %(paper)s; color: %(ink)s; }
+.block-container { padding-top: 4.4rem; padding-bottom: 5rem; max-width: 1280px; }
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
+header[data-testid="stHeader"] { background: %(paper)s; border-bottom: 1px solid %(rule)s; }
+h3 { font-family: %(font)s; font-size: 1.05rem !important; font-weight: 600 !important; color: %(ink)s;
+     margin: 2.2rem 0 0.15rem 0 !important; padding: 0.9rem 0 0 0 !important; border-top: 1px solid %(rule)s; }
+
+/* page header */
+.hdr { margin: 0 0 1.2rem 0; }
+.hdr .title { font-family: %(cond)s; font-size: 2.05rem; font-weight: 600; color: %(ink)s;
+              letter-spacing: -0.005em; line-height: 1.15; }
+.hdr .sub { font-size: 0.95rem; color: %(ink2)s; margin-top: 0.3rem; max-width: 46rem; line-height: 1.5; }
+.lede { font-size: 0.9rem; color: %(ink2)s; margin: 0 0 0.7rem 0; line-height: 1.55; max-width: 46rem; }
+.note { font-size: 0.82rem; color: %(muted)s; line-height: 1.5; margin: 0.2rem 0 0 0; max-width: 52rem; }
+
+/* readout strip (title-block style): figures separated by rules, no boxes */
+.readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+           border-top: 2px solid %(ink)s; border-bottom: 1px solid %(rule)s; margin: 0.2rem 0 1.4rem 0; }
+.readout .cell { padding: 10px 18px 12px 0; }
+.readout .cell + .cell { padding-left: 18px; border-left: 1px solid %(rule)s; }
+.readout .l { font-size: 0.8rem; color: %(ink2)s; }
+.readout .v { font-family: %(cond)s; font-size: 1.95rem; font-weight: 600; color: %(ink)s; line-height: 1.15;
+              font-variant-numeric: tabular-nums; margin-top: 3px; white-space: nowrap; }
+.readout .v small { font-family: %(font)s; font-size: 0.85rem; font-weight: 400; color: %(ink2)s; margin-left: 4px; }
+.readout .s { font-size: 0.78rem; color: %(muted)s; margin-top: 2px; }
+.readout .s b { color: %(ink)s; font-weight: 500; }
+.readout .cell.lead .v { color: %(blue)s; }
+
+/* charts sit on the paper; no boxes */
+.stPlotlyChart { background: transparent; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p { font-size: 0.8rem; color: %(ink2)s; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 3px; font-size: 0.78rem;
+        background: #e6ecf6; color: #234f8f; margin: 0 4px 4px 0; }
+.attn { border-left: 3px solid %(amber)s; padding: 2px 0 2px 10px; color: %(ink)s; font-size: 0.88rem; }
 </style>
-"""
+""" % dict(font=FONT, cond=FONT_COND, paper=PAPER, ink=INK, ink2=INK2, muted=MUTED, rule=RULE,
+           blue=FORECAST, amber=AMBER)

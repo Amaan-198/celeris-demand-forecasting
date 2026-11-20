@@ -12,10 +12,18 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import importlib  # noqa: E402
+
+import charts  # noqa: E402
 import data as D  # noqa: E402
 import theme as T  # noqa: E402
+import ui  # noqa: E402
 
-st.set_page_config(page_title="Celeris Control Tower", page_icon="📦", layout="wide")
+for _m in (T, charts, ui):          # pick up edits to the helper modules without a restart
+    importlib.reload(_m)
+
+st.set_page_config(page_title="Celeris · Planning Control Tower", page_icon=":material/insights:",
+                   layout="wide", initial_sidebar_state="collapsed")
 st.markdown(T.CSS, unsafe_allow_html=True)
 
 missing = D.missing_outputs()
@@ -24,30 +32,56 @@ if missing:
              + ", ".join(missing))
     st.stop()
 
-V = "views/"
-pages = {
-    "Overview": [st.Page(V + "executive.py", title="Executive overview", icon="🧭", default=True)],
-    "Training data (2019-01 → 2026-10)": [
-        st.Page(V + "data_health.py", title="Data health", icon="🩺"),
-        st.Page(V + "demand_explorer.py", title="Demand explorer", icon="🔎"),
-        st.Page(V + "anomaly_monitor.py", title="Anomaly monitor", icon="⚠️"),
-        st.Page(V + "stockouts.py", title="Stockouts & lost sales", icon="📉"),
-        st.Page(V + "drivers.py", title="Macro drivers & EV shift", icon="🧪"),
+# page registry: file, title, material icon, header subtitle, uses shared filters
+PAGES = {
+    "Overview": [
+        ("executive", "Executive overview", "dashboard",
+         "Demand history and the 19-month forecast on one timeline, with the mix that drives it.", True),
     ],
-    "Prediction (2026-11 → 2028-05)": [
-        st.Page(V + "forecast_accuracy.py", title="Forecast & accuracy", icon="🎯"),
-        st.Page(V + "lifecycle.py", title="Lifecycle: launches & EOL", icon="🔁"),
-        st.Page(V + "what_if.py", title="What-if scenarios", icon="🎛️"),
+    "History": [
+        ("data_health", "Data health", "fact_check",
+         "What was wrong in the raw ERP extract, how many rows each issue touched, and what was done.", True),
+        ("demand_explorer", "Demand explorer", "travel_explore",
+         "Drill from family to SKU, region and customer. Seasonality, zero months, ordering cycles, lifecycle.", True),
+        ("anomaly_monitor", "Anomaly monitor", "troubleshoot",
+         "Every flagged point with its type, reason and the action taken. Errors were fixed; real events were modelled.", True),
+        ("stockouts", "Stockouts & lost sales", "inventory_2",
+         "Months where shipments fell short of what customers asked for. The forecast learns from requests.", True),
+        ("drivers", "Macro drivers & EV shift", "query_stats",
+         "Which indicator leads which family, at what lag — and whether that holds over time.", False),
     ],
-    "Planning tools": [
-        st.Page(V + "procurement.py", title="Procurement plan (P90)", icon="🏭"),
-        st.Page(V + "exceptions.py", title="Planner exceptions", icon="🚩"),
-        st.Page(V + "downloads.py", title="Data download", icon="⬇️"),
+    "Forecast": [
+        ("forecast_accuracy", "Forecast & accuracy", "target",
+         "The forecast against history, and how accurate the method was when replayed on past years.", True),
+        ("lifecycle", "Launches & end-of-life", "autorenew",
+         "Successor SKUs ramp up while predecessors fade out; nothing sells after EOL or before launch.", False),
+        ("what_if", "What-if scenarios", "tune",
+         "Shock an indicator or a price decision and see how the forecast responds.", True),
+    ],
+    "Planning": [
+        ("procurement", "Procurement plan", "local_shipping",
+         "Supply plan at SKU level to a chosen service level, released ahead of the delivery month.", True),
+        ("exceptions", "Planner exceptions", "flag",
+         "Series where the forecast departs from recent history or rests on a judgement to confirm.", True),
+        ("downloads", "Data download", "download",
+         "Filtered extracts of every pipeline output.", True),
     ],
 }
-nav = st.navigation(pages)
-D.sidebar_filters()
-st.sidebar.divider()
-st.sidebar.caption("All numbers are read from pipeline outputs "
-                   "(`python -m celeris.pipeline`). Synthetic data; names are fictional.")
+
+meta = {}
+nav_pages = {}
+for section, items in PAGES.items():
+    nav_pages[section] = []
+    for f, title, icon, sub, filt in items:
+        pg = st.Page(f"views/{f}.py", title=title, icon=f":material/{icon}:", url_path=f,
+                     default=(f == "executive"))
+        nav_pages[section].append(pg)
+        meta[title] = (section, sub, filt)
+
+nav = st.navigation(nav_pages, position="top")
+section, sub, use_filters = meta[nav.title]
+st.markdown(f"<div class='hdr'><div class='title'>{nav.title}</div><div class='sub'>{sub}</div></div>",
+            unsafe_allow_html=True)
+if use_filters:
+    D.filter_bar()
 nav.run()

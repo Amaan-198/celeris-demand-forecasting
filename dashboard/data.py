@@ -135,16 +135,20 @@ def _options(col: str) -> list[str]:
     return sorted(base[col].dropna().unique())
 
 
-def sidebar_filters() -> None:
-    st.sidebar.markdown("### Filters")
-    st.sidebar.caption("Shared by every page (history and forecast).")
-    for c in FILTERS:
+PLACEHOLDER = {"Product_Family": "All families", "SKU_ID": "All SKUs", "Region": "All regions",
+               "Sales_Channel": "All channels", "Customer_Name": "All customers"}
+
+
+def filter_bar() -> None:
+    """One row of cascading filters shared by every page (state lives in session_state)."""
+    cols = st.columns([1.25, 1, 1, 1, 1.15, 0.42], vertical_alignment="bottom")
+    for col, c in zip(cols, FILTERS):
         key = f"f_{c}"
         opts = _options(c)
         if key in st.session_state:
             st.session_state[key] = [v for v in st.session_state[key] if v in opts]
-        st.sidebar.multiselect(LABELS[c], opts, key=key, placeholder="All")
-    if st.sidebar.button("Clear filters", width="stretch"):
+        col.multiselect(LABELS[c], opts, key=key, placeholder=PLACEHOLDER[c])
+    if cols[-1].button("Reset", width="stretch", disabled=not any(active_filters().values())):
         for c in FILTERS:
             st.session_state[f"f_{c}"] = []
         st.rerun()
@@ -165,6 +169,6 @@ def apply(df: pd.DataFrame) -> pd.DataFrame:
 def filter_caption() -> str:
     act = {LABELS[c]: v for c, v in active_filters().items() if v}
     if not act:
-        return "All families, SKUs, regions, channels and customers"
+        return "All series"
     return " · ".join(f"{k}: {', '.join(v[:3])}{' +' + str(len(v) - 3) if len(v) > 3 else ''}"
                       for k, v in act.items())

@@ -4,100 +4,103 @@ import streamlit as st
 
 import data as D
 import theme as T
-
-st.title("Anomaly monitor")
-st.markdown("<div class='cap'>Every flagged point with its type, reason and the action taken. "
-            "<b>Data errors</b> were fixed; <b>real events</b> were modelled or excluded; "
-            "<b>statistical</b> outliers have no error evidence and were kept. Source: "
-            "<code>outputs/anomalies/anomaly_register.csv</code>.</div>", unsafe_allow_html=True)
+import ui
 
 reg = D.apply(D.register())
 h = D.apply(D.history())
 
-CAT_COLOR = {"data_error": T.STATUS["critical"], "real_event": T.SERIES[0],
-             "statistical": T.STATUS["warning"], "master_data": T.SERIES[6]}
-CAT_LABEL = {"data_error": "Data error (fixed)", "real_event": "Real event (modelled)",
-             "statistical": "Statistical outlier (kept)", "master_data": "Master-data conflict"}
+CAT = {"data_error": ("Data error, fixed", T.STATUS["critical"], "x"),
+       "real_event": ("Real event, modelled", T.FORECAST, "circle"),
+       "statistical": ("Outlier, kept", T.AMBER, "diamond"),
+       "master_data": ("Master-data conflict", T.SERIES[6], "square")}
+NICE = lambda t: t.replace("_", " ")  # noqa: E731
 
-k = st.columns(4)
-for i, c in enumerate(["data_error", "real_event", "statistical", "master_data"]):
-    k[i].metric(CAT_LABEL[c], f"{(reg['category'] == c).sum():,}")
+ui.kpis([(CAT[c][0], f"{(reg['category'] == c).sum():,}", sub, c == "real_event") for c, sub in [
+    ("data_error", "rows corrected in cleaning"),
+    ("real_event", "stockouts, cycle changes, one-offs, events"),
+    ("statistical", "unusual but no error evidence"),
+    ("master_data", "SKU master contradicts transactions")]])
 
-# ---------------------------------------------------------------- series picker
+# ---------------------------------------------------------------- series view
+ui.section("Flagged points on a series",
+           "Pick a series; the most eventful one is preselected. Hover a marker for its reason and action.")
 series_reg = reg.dropna(subset=["SKU_ID", "Region", "Date_From"])
-ev = series_reg[series_reg["category"] != "data_error"]
-rank = ev.groupby(["SKU_ID", "Region"]).size().sort_values(ascending=False)
+rank = series_reg[series_reg["category"] != "data_error"].groupby(["SKU_ID", "Region"]).size() \
+    .sort_values(ascending=False)
 all_series = sorted(set(zip(h["SKU_ID"], h["Region"])))
 if not all_series:
-    st.info("No series for this filter.")
+    st.info("No series for this selection. Clear a filter to see more.")
     st.stop()
 default = rank.index[0] if len(rank) else all_series[0]
-c1, c2 = st.columns([2, 3])
-sel = c1.selectbox("Series (SKU · region)", all_series, index=all_series.index(default),
-                   format_func=lambda k: f"{k[0]} · {k[1]}  ({rank.get(k, 0)} events)")
-cats = c2.multiselect("Show", list(CAT_LABEL), default=["real_event", "statistical", "master_data", "data_error"],
-                      format_func=CAT_LABEL.get)
+c1, c2 = st.columns([1.3, 2], vertical_alignment="bottom")
+sel = c1.selectbox("Series", all_series, index=all_series.index(default),
+                   format_func=lambda k: f"{k[0]}, {k[1]} ({rank.get(k, 0)} events)")
+cats = c2.pills("Show", list(CAT), default=["real_event", "statistical", "master_data", "data_error"],
+                selection_mode="multi", format_func=lambda c: CAT[c][0])
 
 s = h[(h["SKU_ID"] == sel[0]) & (h["Region"] == sel[1])].sort_values("Date")
-a = series_reg[(series_reg["SKU_ID"] == sel[0]) & (series_reg["Region"] == sel[1]) & series_reg["category"].isin(cats)]
+s = s.assign(dt=pd.to_datetime(s["Date"]))
+a = series_reg[(series_reg["SKU_ID"] == sel[0]) & (series_reg["Region"] == sel[1]) & series_reg["category"].isin(cats or [])]
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=s["Date"], y=s["Units_Sold"], name="Shipped (clean)", mode="lines",
-                         line=dict(color=T.HISTORY, width=2)))
+fig.add_trace(go.Scatter(x=s["dt"], y=s["Units_Sold"], name="Shipped", mode="lines",
+                         line=dict(color=T.HISTORY, width=1.6), hovertemplate="%{y:,.0f} shipped<extra></extra>"))
 if s["stockout"].any():
-    fig.add_trace(go.Scatter(x=s["Date"], y=s["Demand"], name="Unconstrained demand", mode="lines",
-                             line=dict(color=T.SERIES[1], width=1.5, dash="dot")))
+    req = s["Demand"].where(s["stockout"] | s["stockout"].shift(-1, fill_value=False)
+                            | s["stockout"].shift(1, fill_value=False))
+    fig.add_trace(go.Scatter(x=s["dt"], y=req, name="Requested (stockout months)", mode="lines",
+                             line=dict(color=T.STATUS["critical"], width=1.3, dash="dot"),
+                             hovertemplate="%{y:,.0f} requested<extra></extra>"))
 yv = s.set_index("Date")["Demand"]
-for c in cats:
+for c in cats or []:
     d = a[a["category"] == c].copy()
     if d.empty:
         continue
     d["y"] = d["Date_From"].map(yv).fillna(0)
     fig.add_trace(go.Scatter(
-        x=d["Date_From"], y=d["y"], mode="markers", name=CAT_LABEL[c],
-        marker=dict(size=11, color=CAT_COLOR[c], line=dict(color="white", width=2),
-                    symbol={"data_error": "x", "real_event": "circle", "statistical": "diamond",
-                            "master_data": "square"}[c]),
-        customdata=d[["type", "reason", "action"]].fillna(""),
-        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br><i>Action:</i> %{customdata[2]}<extra></extra>"))
-fig.update_layout(height=380, hovermode="closest", title=f"{sel[0]} · {sel[1]}",
-                  xaxis=dict(type="category", nticks=16))
-st.plotly_chart(fig, width="stretch")
-
-# series-level facts (shutdowns, lost account, cycle)
+        x=pd.to_datetime(d["Date_From"]), y=d["y"], mode="markers", name=CAT[c][0],
+        marker=dict(size=10, color=CAT[c][1], symbol=CAT[c][2], line=dict(color="white", width=1.5)),
+        customdata=d[["type", "reason", "action"]].fillna("").map(lambda v: str(v).replace("_", " ")),
+        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Action: %{customdata[2]}<extra></extra>"))
+fig.update_layout(height=380, hovermode="closest", title=f"{sel[0]} in {sel[1]}",
+                  xaxis=dict(type="date"), yaxis=dict(rangemode="tozero"))
+ui.chart(fig)
 facts = reg[(reg["SKU_ID"] == sel[0]) & (reg["Region"] == sel[1]) &
             reg["type"].isin(["holiday_shutdown", "lost_account", "ordering_cycle_change", "customer_switch"])]
 if len(facts):
-    st.markdown("**Series facts:** " + " · ".join(f"<span class='pill'>{t}</span> {r}"
-                for t, r in zip(facts["type"], facts["reason"])), unsafe_allow_html=True)
+    st.markdown("".join(f"<div class='attn' style='margin-bottom:6px'><b>{NICE(t).capitalize()}.</b> {r}</div>"
+                        for t, r in zip(facts["type"], facts["reason"])), unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- summary
-st.subheader("What was flagged")
-c1, c2 = st.columns([2, 3])
-summ = reg.groupby(["category", "type"]).agg(entries=("anomaly_id", "size"),
-                                            rows=("rows_affected", "sum")).reset_index()
-summ["category"] = summ["category"].map(CAT_LABEL)
-c1.dataframe(summ.sort_values(["category", "entries"], ascending=[True, False]), hide_index=True,
-             width="stretch", height=420)
-ev_t = reg[reg["category"].isin(["real_event", "statistical"])].dropna(subset=["Date_From"])
-m = ev_t.groupby([ev_t["Date_From"].str[:7], "type"]).size().unstack(fill_value=0)
-top = ev_t["type"].value_counts().index[:7]
+ui.section("What was flagged", "Entries by type. Data errors are counted per corrected row; events per "
+                               "series-month or per calendar event.")
+summ = reg.assign(type=reg["type"].where(~reg["type"].str.startswith("event_"), "calendar event"))     .groupby(["category", "type"]).size().rename("n").reset_index()
+summ = summ.sort_values(["category", "n"], ascending=[False, True])
 fig = go.Figure()
-for i, t in enumerate(top):
-    if t in m:
-        fig.add_trace(go.Bar(x=m.index, y=m[t], name=t, marker=dict(color=T.SERIES[i])))
-fig.update_layout(barmode="stack", height=420, title="Real events & outliers over time",
-                  legend=dict(y=-0.25), xaxis=dict(type="category", nticks=12))
-c2.plotly_chart(fig, width="stretch")
+for c in ["data_error", "real_event", "statistical", "master_data"]:
+    d = summ[summ["category"] == c]
+    if len(d):
+        fig.add_trace(go.Bar(x=d["n"], y=d["type"].map(NICE), orientation="h", name=CAT[c][0],
+                             marker=dict(color=CAT[c][1]), text=[f"{v:,}" for v in d["n"]], textposition="outside",
+                             cliponaxis=False, hovertemplate="%{y}: %{x:,}<extra></extra>"))
+fig.update_layout(height=40 + 22 * len(summ), hovermode="closest", bargap=0.25,
+                  xaxis=dict(type="log", title="entries (log scale)", showspikes=False), yaxis=dict(ticksuffix="  "),
+                  legend=dict(traceorder="normal"))
+ui.chart(fig)
 
 # ---------------------------------------------------------------- register
-st.subheader("Anomaly register")
-c1, c2 = st.columns(2)
-fc = c1.multiselect("Category", sorted(reg["category"].unique()), format_func=CAT_LABEL.get)
-ft = c2.multiselect("Type", sorted(reg["type"].unique()))
-view = reg
-if fc:
-    view = view[view["category"].isin(fc)]
-if ft:
-    view = view[view["type"].isin(ft)]
-st.dataframe(view.drop(columns=["Sales_Channel"]).head(5000), hide_index=True, width="stretch", height=360)
-st.caption(f"{len(view):,} entries (first 5,000 shown) · full file on the Data download page.")
+ui.section("Anomaly register", "The full machine-readable register is outputs/anomalies/anomaly_register.csv.")
+scope = st.segmented_control("Rows", ["This series", "Whole register"], default="This series",
+                             label_visibility="collapsed")
+view = reg[(reg["SKU_ID"] == sel[0]) & (reg["Region"] == sel[1])] if scope != "Whole register" else reg
+types = st.multiselect("Type", sorted(view["type"].unique()), format_func=NICE, placeholder="All types")
+if types:
+    view = view[view["type"].isin(types)]
+cols = ["anomaly_id", "category", "type", "Date_From", "Date_To", "SKU_ID", "Region", "Customer_Name",
+        "observed", "expected", "reason", "action", "file"]
+st.dataframe(ui.dashes(view[cols].head(5000)), hide_index=True, width="stretch", height=360,
+             column_config={"anomaly_id": "id", "Date_From": "from", "Date_To": "to", "SKU_ID": "SKU",
+                            "Region": "region", "Customer_Name": "customer",
+                            "reason": st.column_config.TextColumn("reason", width="large"),
+                            "action": st.column_config.TextColumn("action", width="medium")})
+ui.note(f"{len(view):,} entries" + (" (first 5,000 shown; download the full file on the Data download page)."
+                                    if len(view) > 5000 else "."))

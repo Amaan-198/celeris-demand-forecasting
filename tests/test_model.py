@@ -81,3 +81,13 @@ def test_event_cells_cover_holiday_catchup_and_prebuy():
     cells = AN.event_cells(ev)
     assert ("Europe", "2024-08") in cells and ("Europe", "2024-09") in cells
     assert {("All", m) for m in ["2024-11", "2024-12", "2025-01", "2025-02"]} <= cells
+
+
+def test_dead_series_is_lost_and_not_dumped():
+    """A series with 12 zero months must be a lost account (shutdown detection must not hide it)."""
+    t = np.arange(36)
+    y = np.r_[np.tile([0.0, 90.0, 45.0], 8), np.zeros(12)]
+    hist = pd.DataFrame({"SKU_ID": "X-001", "Region": "Europe", "t": t, "y": y, "regime": "T0",
+                         "on": P.on_mask("T0", t)})
+    cal = S.calendars(hist, S.Params())
+    assert bool(cal.loc[("X-001", "Europe"), "lost"])

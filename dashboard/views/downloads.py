@@ -1,26 +1,36 @@
 import streamlit as st
 
 import data as D
+import ui
 
-st.title("Data download")
-st.markdown(f"<div class='cap'>Filtered extracts follow the sidebar filters ({D.filter_caption()}). "
-            "Full files are the pipeline outputs on disk.</div>", unsafe_allow_html=True)
 
-items = [
-    ("Forecast with P10/P50/P90, flags and revenue", lambda: D.apply(D.forecast()), "forecast_detailed.csv"),
-    ("Submission (Date, SKU_ID, Region, Units_Sold_Forecast)",
-     lambda: D.apply(D.forecast())[["Date", "SKU_ID", "Region", "Units_Sold_Forecast"]], "submission.csv"),
-    ("Clean history incl. unconstrained demand", lambda: D.apply(D.history()), "history_clean.csv"),
-    ("Anomaly register", lambda: D.apply(D.register()), "anomaly_register.csv"),
-    ("Backtest rows (all models)", lambda: D.apply(D.backtest()[0]), "backtest_rows.csv"),
-    ("Macro lead/lag table", lambda: D.insights("leadlag.csv"), "leadlag.csv"),
-    ("Series intermittency & ordering cycle", lambda: D.insights("intermittency.csv"), "intermittency.csv"),
-]
-for label, fn, name in items:
-    c1, c2 = st.columns([4, 1])
-    df = fn()
-    c1.markdown(f"**{label}**  \n<span class='cap'>{len(df):,} rows · `{name}`</span>", unsafe_allow_html=True)
-    c2.download_button("Download", df.to_csv(index=False).encode(), name, "text/csv", key=name,
-                       width="stretch")
-st.download_button("Data-quality report (JSON)", (D.REPORTS / "data_quality.json").read_bytes(),
-                   "data_quality.json", "application/json")
+@st.cache_data(show_spinner=False, max_entries=16)
+def csv_bytes(name: str, filt: tuple) -> bytes:
+    return ITEMS[name][1]().to_csv(index=False).encode()
+
+
+ITEMS = {
+    "forecast_detailed.csv": ("Forecast with P10/P50/P90, revenue and explanation flags",
+                              lambda: D.apply(D.forecast())),
+    "submission.csv": ("Submission file: Date, SKU_ID, Region, Units_Sold_Forecast",
+                       lambda: D.apply(D.forecast())[["Date", "SKU_ID", "Region", "Units_Sold_Forecast"]]),
+    "history_clean.csv": ("Clean history with unconstrained demand", lambda: D.apply(D.history())),
+    "anomaly_register.csv": ("Anomaly register", lambda: D.apply(D.register())),
+    "backtest_rows.csv": ("Backtest forecasts and actuals, all methods", lambda: D.apply(D.backtest()[0])),
+    "leadlag.csv": ("Macro lead/lag correlations", lambda: D.insights("leadlag.csv")),
+    "intermittency.csv": ("Ordering cycle and intermittency class per series", lambda: D.insights("intermittency.csv")),
+}
+
+st.markdown(f"<div class='lede'>Extracts follow the filters above ({D.filter_caption()}). Files are "
+            "generated when you click.</div>", unsafe_allow_html=True)
+filt = tuple((k, tuple(v)) for k, v in D.active_filters().items())
+for name, (label, fn) in ITEMS.items():
+    c1, c2 = st.columns([5, 1], vertical_alignment="center")
+    c1.markdown(f"**{label}**  \n<span class='note'>{name}</span>", unsafe_allow_html=True)
+    c2.download_button("Download", lambda n=name: csv_bytes(n, filt), name, "text/csv", key=name, width="stretch")
+st.divider()
+c1, c2 = st.columns([5, 1], vertical_alignment="center")
+c1.markdown("**Data-quality report**  \n<span class='note'>data_quality.json</span>", unsafe_allow_html=True)
+c2.download_button("Download", (D.REPORTS / "data_quality.json").read_bytes(), "data_quality.json",
+                   "application/json", width="stretch")
+ui.note("Everything here is written by python -m celeris.pipeline; nothing in the dashboard is typed in by hand.")

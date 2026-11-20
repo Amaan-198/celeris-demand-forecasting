@@ -9,6 +9,7 @@ leadlag.csv             corr(family index YoY change, indicator YoY change lagge
 leadlag_mom.csv         same with month-over-month changes, 2022+ (post-COVID, stricter)
 leadlag_stability.csv   best lag / corr per family x indicator in 2019-22 vs 2023-26
 ev_shift.csv            demand share and index by powertrain per year
+ev_index.csv            monthly EV / ICE demand relative to Universal vs the EV adoption index
 elasticities.json       per-family response to each indicator at its best lag (what-if)
 
 Why year-over-year changes: demand and most indicators trend; correlating levels finds
@@ -122,6 +123,22 @@ def ev_shift(panel: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([a.add_suffix("_units"), share, evi], axis=1).reset_index()
 
 
+def ev_index(latent: pd.DataFrame, panel: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
+    """Monthly log demand index of EV and ICE parts relative to Universal parts (series levels
+    removed), next to the EV adoption index. 2021+ (after the COVID swing)."""
+    pt = panel.groupby("SKU_ID")["Powertrain_Application"].first()
+    d = latent[latent["latent"] > 0].copy()
+    d["pt"] = d["SKU_ID"].map(pt)
+    d["ly"] = np.log(d["latent"])
+    d["r"] = d["ly"] - d.groupby(KEY)["ly"].transform("mean")
+    idx = d.groupby(["pt", "t"])["r"].mean().unstack(0)
+    out = pd.DataFrame({"EV_vs_Universal": idx["EV"] - idx["Universal"],
+                        "ICE_vs_Universal": idx["ICE"] - idx["Universal"]})
+    out = out[out.index >= 24]
+    out["Date"] = P.index_to_month(out.index.to_numpy())
+    return out.merge(macro[["Date", "EV_Adoption_Index"]], on="Date")
+
+
 def build(panel: pd.DataFrame, latent: pd.DataFrame, macro: pd.DataFrame, out_dir) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     feature_table(panel).to_parquet(out_dir / "feature_table.parquet", index=False)
@@ -140,7 +157,10 @@ def build(panel: pd.DataFrame, latent: pd.DataFrame, macro: pd.DataFrame, out_di
     stab.to_csv(out_dir / "leadlag_stability.csv", index=False)
     ev = ev_shift(panel, macro)
     ev.to_csv(out_dir / "ev_shift.csv", index=False)
-    bl = best_lags(ll)
+    ev_index(latent, panel, macro).to_csv(out_dir / "ev_index.csv", index=False)
+    # scenario elasticities: leads of 0-6 months only. On 12-month changes, lags near 12 mirror
+    # the previous year (base effect) and produce spurious negative links.
+    bl = best_lags(ll[ll["lag"] <= 6])
     el = {f: {r.indicator: {"lag": int(r.lag), "corr": float(r.corr), "slope": float(r.slope)}
               for r in g.itertuples()} for f, g in bl.groupby("Product_Family")}
     (out_dir / "elasticities.json").write_text(json.dumps(el, indent=2))
