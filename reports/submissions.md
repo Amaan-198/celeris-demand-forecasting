@@ -1,9 +1,20 @@
-# Submissions log
+# Submission log
 
-| # | Date | File | Public score | Notes |
-|---|------|------|--------------|-------|
-| 1 | 2026-11-20 | sub01_seasonal_naive.csv | ? | last-year same month (keeps cycle phase), x10 fix |
-| 2 | 2026-11-20 | sub02_flat_mean12.csv | ? | flat 12-month mean per series (no zeros/phase) — metric probe |
-| 1 | 2026-11-20 | sub01_seasonal_naive.csv | ? | last-year same month (keeps cycle phase), x10 fix |
-| 2 | 2026-11-20 | sub02_flat_mean12.csv | ? | same series means, flattened (no zeros/phase) — metric probe |
-| 3 | 2026-11-20 | sub03_structural_v3.csv | backtest WAPE 0.2783 | calendar (cycle/shutdown/lost) + de-lump + season/prebuy/EV-adoption + recency-weighted clipped level; EOL zeroed; launches TODO |
+There is no leaderboard in Phase 2: the HackerEarth form is judged after the deadline
+(2026-11-29 23:59 IST) and the last version counts. The rolling-origin backtest is the
+only accuracy signal, so each forecast version is logged with its backtest score.
+
+## HackerEarth form
+
+| Date | Change | Notes |
+|---|---|---|
+| 2026-11-20 | placeholder | description "a", no files; replace before the deadline |
+
+## Forecast versions (`outputs/submissions/submission.csv`)
+
+| Date | Commit | Backtest WAPE | Bias | Method |
+|---|---|---|---|---|
+| 2026-11-20 | 7cc7032 | 0.2719 | −4.0% | 0.7 × structural + 0.3 × global LightGBM (current) |
+
+Checklist before the final upload: make the repository accessible to the judges, attach the
+source code, add the demo video link, paste the run instructions from README §1.

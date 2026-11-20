@@ -7,7 +7,7 @@ built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, 
 |---|---|
 | **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
 | **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2 %**, bias −4 % · seasonal naive 38.3 % · 12-month mean 50.8 % · Croston/SBA/TSB ≈ 51 % |
-| **Ranges** | P10/P50/P90 per row (85 % of held-out actuals inside P10–P90) |
+| **Ranges** | P10/P50/P90 per row (86 % of held-out actuals inside P10–P90) |
 | **Dashboard** | Streamlit, 12 pages: 5 required views + 7 optional views |
 
 ---
@@ -16,7 +16,7 @@ built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, 
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt     # Windows (Linux/macOS: .venv/bin/pip)
+.venv/Scripts/pip install -r requirements.txt     # Windows (Linux/macOS: .venv/bin/pip); Python 3.12
 .venv/Scripts/pip install -e .
 
 # put the competition files in data/raw/ (train.csv, test.csv, macro_indicators.csv,
@@ -107,15 +107,28 @@ therefore used for insight and what-if scenarios, not in the point forecast.
 
 ## 5. Dashboard
 
-One Streamlit app, two parts with shared filters (family → SKU → region → channel → customer, cascading):
+One Streamlit app with a top menu in four groups and one row of shared, cascading filters
+(family → SKU → region → channel → customer):
 
-* **Required**: Executive overview · Data health · Demand explorer · Anomaly monitor · Forecast & accuracy
-* **Optional**: Macro lead/lag heatmap & EV shift · What-if (PMI −3, EV index, price decision) ·
-  Procurement plan from P90 · Lifecycle (EOL & launches) · Stockouts & lost sales · Planner exceptions ·
-  Data download
+| Group | Pages |
+|---|---|
+| Overview | Executive overview |
+| History | Data health · Demand explorer · Anomaly monitor · Stockouts & lost sales · Macro drivers & EV shift |
+| Forecast | Forecast & accuracy · Launches & end-of-life · What-if scenarios |
+| Planning | Procurement plan · Planner exceptions · Data download |
 
-History and forecast share one timeline with the forecast window shaded. All numbers are read from the
-pipeline outputs.
+The five required views are Executive overview, Data health, Demand explorer, Anomaly monitor and
+Forecast & accuracy; the other seven are optional extras.
+
+* History and forecast share one timeline; the forecast window is hatched (the drafting convention for
+  a projection) on every chart that reaches into it.
+* Forecast & accuracy draws what the method forecast from each backtest origin over what actually
+  happened, next to the error by method, family, region and horizon.
+* Colour has one meaning throughout: blue is the forecast, grey is history, amber marks something a
+  planner should act on (exceptions, purchase releases that are already overdue), violet is a what-if
+  scenario.
+* Every number is read from the pipeline outputs. Re-running a stage updates the open dashboard
+  without a restart.
 
 ## 6. Architecture and how to change things
 
