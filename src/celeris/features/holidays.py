@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import panel as P
+from ..data import panel as P
 
 KINDS = ["LNY", "RAM", "NA_SUM", "EU_SUM"]
 LAGS = (0, 1)

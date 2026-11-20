@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from . import panel as P
+from ..data import panel as P
 
 KEY = ["SKU_ID", "Region"]
 PRICE_INCREASE = {2019: 2.0, 2020: 2.0, 2021: 2.5, 2022: 5.0, 2023: 9.0, 2024: 4.5,

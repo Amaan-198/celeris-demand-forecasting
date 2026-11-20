@@ -124,7 +124,7 @@ ui.chart(fig)
 
 # ---------------------------------------------------------------- macro
 ui.section("Macro indicators", "Clean series (line) with the raw values that were corrected (amber).")
-rawm = pd.read_csv(D.ROOT / "data/raw/macro_indicators.csv")
+rawm = pd.read_csv(D.A.path("macro_raw"))
 cm = D.macro()
 ind = st.selectbox("Indicator", [c for c in cm.columns if c not in ("Date", "Year", "Month")], index=1,
                    format_func=lambda c: c.replace("_", " "))

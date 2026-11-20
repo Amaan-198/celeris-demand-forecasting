@@ -1,10 +1,10 @@
 import numpy as np
 import pandas as pd
 
-from celeris import customer_events as CE
-from celeris import holidays as H
-from celeris import panel as P
-from celeris import structural as S
+from celeris.features import customer_events as CE
+from celeris.features import holidays as H
+from celeris.data import panel as P
+from celeris.models import structural as S
 
 
 def _events(rows):
@@ -73,7 +73,7 @@ def test_ramp_effect_bounds():
 
 
 def test_event_cells_cover_holiday_catchup_and_prebuy():
-    from celeris import anomalies as AN
+    from celeris.analysis import anomalies as AN
     ev = _events([["E1", "2024-08", "2024-08", "Region", "Europe", "Holiday",
                    "European summer plant shutdowns", "2024-08", "2024-08"],
                   ["E2", "2025-01", "2025-01", "Global", "All", "Price Change",

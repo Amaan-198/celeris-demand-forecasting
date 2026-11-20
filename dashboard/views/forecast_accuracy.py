@@ -26,7 +26,7 @@ fm["Date"] = pd.to_datetime(fm["Date"])
 if len(bt):
     w, b = CH.wape(bt.truth, bt.pred), CH.bias(bt.truth, bt.pred)
     wn = CH.wape(bt.truth, bt.pred_seasonal_naive)
-    loo = metrics.get("ensemble_loo_origin", {})
+    loo = metrics.get("blend_weight_chosen_out_of_sample", {})
     ui.kpis([
         ("Backtest error (WAPE)", f"{w * 100:.1f}%", f"{(1 - w / wn) * 100:.0f}% lower than seasonal naive", True),
         ("Bias", f"{b * 100:+.1f}%", "forecast below actuals on average" if b < 0 else "forecast above actuals"),
@@ -63,7 +63,7 @@ with c1:
                       yaxis=dict(ticksuffix="  "))
     ui.chart(fig)
 with c2:
-    st.markdown(f"""
+    st.markdown("""
 <div class='lede' style='margin-top:0.6rem'>
 <b>Why flat methods lose.</b> A quarterly buyer orders 0, 0, then three months at once. A 12-month mean
 or Croston forecast spreads that evenly and is wrong every month; the structural model places the order

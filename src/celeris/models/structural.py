@@ -14,10 +14,11 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from . import panel as P
-from .drivers import DriverConfig, DriverModel, macro_table
-from . import customer_events as CE
-from .holidays import HolidayModel, holiday_table
+from ..data import panel as P
+from ..features.drivers import DriverConfig, DriverModel, macro_table
+from ..features import customer_events as CE
+from ..features.holidays import HolidayModel, holiday_table
+from .base import Forecaster
 
 KEY = ["SKU_ID", "Region"]
 
@@ -195,86 +196,113 @@ def render(t_future: np.ndarray, D: np.ndarray, regime: str, shut: tuple, carry:
 
 
 # --------------------------------------------------------------------------- forecaster
-def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
-                    macro: pd.DataFrame | None = None, events: pd.DataFrame | None = None,
-                    sku: pd.DataFrame | None = None):
-    """Structural forecaster: calendar + de-lump + driver model + ratio level + render.
+class StructuralForecaster(Forecaster):
+    """Calendar + de-lump + driver model + recency-weighted level + render.
 
-    ``sku`` (SKU master, indexed by SKU_ID) enables the lifecycle rules: launch ramp for
-    brand-new series (cold start), phase-out fade before EOL and zero demand after EOL.
+    ``fit`` learns everything that does not depend on the rows requested (ordering calendars,
+    holiday and driver effects, launch ramp, EOL fade, customer-event factor, cold-start prior);
+    ``predict`` estimates each requested series' level and renders orders. Lifecycle rules use the
+    SKU master from the context: launch ramp / cold start, phase-out before EOL, zero after EOL.
     """
-    dcfg = dcfg or DriverConfig()
+    name = "structural"
 
-    def fn(hist: pd.DataFrame, keys: pd.DataFrame) -> np.ndarray:
-        t0 = int(hist["t"].max())
-        cal = calendars(hist, p)
-        hol = None
-        if p.holidays and events is not None:
-            hol = HolidayModel(holiday_table(events), p.regional_season).fit(hist, t0)
-        fn.holidays = hol
-        L = delump(hist, cal, p.carry, hol)
+    def __init__(self, params: Params | None = None, drivers: DriverConfig | None = None):
+        self.p = params or Params()
+        self.dcfg = drivers or DriverConfig()
+
+    # ------------------------------------------------------------------ fit
+    def fit(self, hist: pd.DataFrame, ctx) -> "StructuralForecaster":
+        p = self.p
+        self.t0 = t0 = int(hist["t"].max())
+        self.calendar = cal = calendars(hist, p)
+        self.holidays = hol = (HolidayModel(holiday_table(ctx.events), p.regional_season).fit(hist, t0)
+                               if p.holidays else None)
+        self.latent = L = delump(hist, cal, p.carry, hol)
         attrs = hist.groupby("SKU_ID")[["Product_Family", "Powertrain_Application"]].first()
-        dm = DriverModel(dcfg, macro_table(macro)).fit(L, attrs, t0)
-        meta = sku if sku is not None else hist.groupby("SKU_ID")[["Launch_Date"]].first()
-        if sku is not None:
-            attrs = pd.concat([attrs, sku.loc[~sku.index.isin(attrs.index),
-                                              ["Product_Family", "Powertrain_Application"]]])
-        launch = meta["Launch_Date"].dropna()
+        self.drivers = dm = DriverModel(self.dcfg, macro_table(ctx.macro)).fit(L, attrs, t0)
+        sku = ctx.sku
+        self.attrs = attrs = pd.concat([attrs, sku.loc[~sku.index.isin(attrs.index),
+                                                       ["Product_Family", "Powertrain_Application"]]])
+        launch = sku["Launch_Date"].dropna()
         launch_t = pd.Series(P.month_index(launch.to_numpy()), index=launch.index)
-        # master data can be wrong (e.g. sales before Launch_Date): trust first sale
+        # master data can be wrong (e.g. sales before Launch_Date): trust the first sale
         first_sale = hist[hist["y"] > 0].groupby("SKU_ID")["t"].min()
-        launch_t = launch_t.combine(first_sale.reindex(launch_t.index),
-                                    lambda a, b: a if pd.isna(b) else min(a, b)).astype(int)
-        eol = meta["EOL_Date"].dropna() if "EOL_Date" in meta else pd.Series(dtype=str)
-        eol_t = pd.Series(P.month_index(eol.to_numpy()), index=eol.index) if len(eol) else             pd.Series(dtype=int)
-        ramp = fit_ramp(L, attrs, dm, launch_t, t0, p.ramp_months) if p.ramp_months else None
-        fade = fit_fade(L, attrs, dm, eol_t, t0, p.fade_months) if p.fade_months else None
-        fn.ramp, fn.fade = ramp, fade
-
+        self.launch_t = launch_t.combine(first_sale.reindex(launch_t.index),
+                                         lambda a, b: a if pd.isna(b) else min(a, b)).astype(int)
+        eol = sku["EOL_Date"].dropna()
+        self.eol_t = (pd.Series(P.month_index(eol.to_numpy()), index=eol.index) if len(eol)
+                      else pd.Series(dtype=int))
+        self.ramp = fit_ramp(L, attrs, dm, self.launch_t, t0, p.ramp_months) if p.ramp_months else None
+        self.fade = fit_fade(L, attrs, dm, self.eol_t, t0, p.fade_months) if p.fade_months else None
         # customer events: temporary (factor learned from past events) and permanent breaks
-        cevs = CE.parse(events) if (p.customer_events and events is not None) else []
-        ev_factor = CE.fit_temporary_factor(hist, cevs, t0) if cevs else None
-        fn.event_factor = ev_factor
-        cust = hist.dropna(subset=["Customer_Name"]).groupby(KEY)["Customer_Name"].last()
-        if "Customer_Name" in keys:
-            cust = keys.dropna(subset=["Customer_Name"]).groupby(KEY)["Customer_Name"].last()                 .combine_first(cust)
-        temp = {}
-        breaks = {}
+        cevs = CE.parse(ctx.events) if p.customer_events else []
+        self.event_factor = CE.fit_temporary_factor(hist, cevs, t0) if cevs else None
+        self.temp, self.breaks = {}, {}
         for e in cevs:
             if e.t_end is None:
-                breaks[(e.customer, e.region)] = e.t_start
-            elif ev_factor is not None:
-                temp.setdefault((e.customer, e.region), []).append((e.t_start, e.t_end))
+                self.breaks[(e.customer, e.region)] = e.t_start
+            elif self.event_factor is not None:
+                self.temp.setdefault((e.customer, e.region), []).append((e.t_start, e.t_end))
+        self.hist_customers = hist.dropna(subset=["Customer_Name"]).groupby(KEY)["Customer_Name"].last()
+        self.cold_prior = self._cold_prior() if p.cold_start else None
+        return self
 
-        def effect(sku_id, fam, pt, t, k=None):
-            e = dm.log_effect(fam, pt, t)
-            if k is not None and temp and k in cust.index:
-                for a_, b_ in temp.get((cust[k], k[1]), []):
-                    e = e + np.where((t >= a_) & (t <= b_), ev_factor, 0.0)
-            if ramp is not None and sku_id in launch_t.index:
-                e = e + ramp_effect(ramp, t - launch_t[sku_id])
-            if fade is not None and sku_id in eol_t.index:
-                e = e + ramp_effect(fade, eol_t[sku_id] - t)
-            return e
+    def _effect(self, sku_id, fam, pt, t, k=None, cust=None) -> np.ndarray:
+        e = self.drivers.log_effect(fam, pt, t)
+        if k is not None and self.temp and cust is not None and k in cust.index:
+            for a_, b_ in self.temp.get((cust[k], k[1]), []):
+                e = e + np.where((t >= a_) & (t <= b_), self.event_factor, 0.0)
+        if self.ramp is not None and sku_id in self.launch_t.index:
+            e = e + ramp_effect(self.ramp, t - self.launch_t[sku_id])
+        if self.fade is not None and sku_id in self.eol_t.index:
+            e = e + ramp_effect(self.fade, self.eol_t[sku_id] - t)
+        return e
 
-        Lw = L[L["t"] > t0 - p.window]
+    def _cold_prior(self) -> pd.Series:
+        """Regional median mature level of SKUs launched in the last 8 years (age 12-23 months),
+        expressed as demand at the origin month so powertrains are comparable."""
+        L, t0, lt = self.latent, self.t0, self.launch_t
+        young = L[L["SKU_ID"].isin(lt.index)].copy()
+        young["age"] = young["t"] - young["SKU_ID"].map(lt)
+        young = young[young["age"].between(12, 23) & (young["latent"] > 0)
+                      & (young["SKU_ID"].map(lt) > t0 - 96)]
+        lv = {}
+        for k, sub in young.groupby(KEY):
+            fam, pt = self.attrs.loc[k[0]]
+            g = np.exp(self._effect(k[0], fam, pt, sub["t"].to_numpy()))
+            lv[k] = np.log((sub["latent"] / g).mean()) + self.drivers.log_effect(fam, pt, np.array([t0]))[0]
+        lv = pd.Series(lv, dtype=float)
+        return lv.groupby(level=1).median() if len(lv) else pd.Series(dtype=float)
+
+    # ------------------------------------------------------------------ predict
+    def predict(self, keys: pd.DataFrame) -> np.ndarray:
+        p, t0, cal, hol = self.p, self.t0, self.calendar, self.holidays
+        cust = self.hist_customers
+        if "Customer_Name" in keys:      # the test file names the customer of every series
+            cust = keys.dropna(subset=["Customer_Name"]).groupby(KEY)["Customer_Name"].last() \
+                .combine_first(cust)
+        self.customers = cust
+        L = self.latent
+        lw_groups = L[L["t"] > t0 - p.window].groupby(KEY)
+        tk = keys["t"].to_numpy()
         pred = np.zeros(len(keys))
-        lw_groups = Lw.groupby(KEY)
+        known_future = np.zeros(len(keys), dtype=bool)
         # pass 1: per-series level
         fits = {}
         for k, idx in keys.groupby(KEY).indices.items():
             if k not in cal.index or cal.at[k, "lost"]:
+                known_future[idx] = k in cal.index        # lost account: zero by rule
                 continue
             try:
                 sub = lw_groups.get_group(k)
             except KeyError:
                 continue
-            fam, pt = attrs.loc[k[0]]
-            tb = breaks.get((cust.get(k), k[1]))
+            fam, pt = self.attrs.loc[k[0]]
+            tb = self.breaks.get((cust.get(k), k[1]))
             if tb is not None and tb <= t0 and t0 - tb + 1 >= p.break_min_months:
                 sub = sub[sub["t"] >= tb]
             th = sub["t"].to_numpy()
-            g_hist = np.exp(effect(k[0], fam, pt, th, k))
+            g_hist = np.exp(self._effect(k[0], fam, pt, th, k, cust))
             lat = sub["latent"].to_numpy()
             if p.clip_mult > 0:
                 med = np.median(lat[lat > 0]) if (lat > 0).any() else 0.0
@@ -282,53 +310,57 @@ def make_forecaster(p: Params = Params(), dcfg: DriverConfig | None = None,
             w = sub["w"].to_numpy()
             if p.half_life > 0:
                 w = w * 0.5 ** ((t0 - th) / p.half_life)
-            base = (lat * w).sum() / (w * g_hist).sum()
-            fits[k] = (idx, fam, pt, base)
-        # cold start: series with no history -> regional median mature level of young SKUs
-        if p.cold_start:
-            young = L[L["SKU_ID"].isin(launch_t.index)].copy()
-            young["age"] = young["t"] - young["SKU_ID"].map(launch_t)
-            young = young[young["age"].between(12, 23) & (young["latent"] > 0)
-                          & (young["SKU_ID"].map(launch_t) > t0 - 96)]
-            lv = {}
-            for k, sub in young.groupby(KEY):
-                fam, pt = attrs.loc[k[0]]
-                g = np.exp(effect(k[0], fam, pt, sub["t"].to_numpy()))
-                # level expressed as mature demand at the origin month (comparable across
-                # powertrains, whose driver effects are not centred)
-                lv[k] = np.log((sub["latent"] / g).mean()) + dm.log_effect(fam, pt, np.array([t0]))[0]
-            lv = pd.Series(lv)
-            prior = lv.groupby(level=1).median() if len(lv) else pd.Series(dtype=float)
+            fits[k] = (idx, fam, pt, (lat * w).sum() / (w * g_hist).sum())
+        # cold start: series without history get the regional prior x learned ramp
+        prior = self.cold_prior
+        if prior is not None:
             for k, idx in keys.groupby(KEY).indices.items():
-                if k in fits or k in cal.index or k[0] not in launch_t.index                         or k[1] not in prior.index:
+                if k in fits or k in cal.index or k[0] not in self.launch_t.index or k[1] not in prior.index:
                     continue
-                fam, pt = attrs.loc[k[0]]
-                base = p.cold_scale * np.exp(prior[k[1]] - dm.log_effect(fam, pt, np.array([t0]))[0])
+                fam, pt = self.attrs.loc[k[0]]
+                base = p.cold_scale * np.exp(prior[k[1]] - self.drivers.log_effect(fam, pt, np.array([t0]))[0])
                 fits[k] = (idx, fam, pt, float(base))
-        fn.cold_prior = prior if p.cold_start else None
-        fn.cold_lv = lv if p.cold_start else None
+                known_future[idx] = True
         # pass 2: project and render
         for k, (idx, fam, pt, base) in fits.items():
-            tf = keys["t"].to_numpy()[idx]
+            tf = tk[idx]
             o = np.argsort(tf)
 
             def lvl(t):
-                return base * p.shrink * np.exp(effect(k[0], fam, pt, t, k))
+                return base * p.shrink * np.exp(self._effect(k[0], fam, pt, t, k, cust))
             D = lvl(tf[o])
-            if k[0] in eol_t.index:
-                D = np.where(tf[o] > eol_t[k[0]], 0.0, D)
+            eol = self.eol_t.get(k[0])
+            if eol is not None:
+                D = np.where(tf[o] > eol, 0.0, D)
+                known_future[idx[eol - tf < p.fade_months]] = True      # phase-out window and after
+            for a_, b_ in self.temp.get((cust.get(k), k[1]), []):
+                known_future[idx[(tf >= a_) & (tf <= b_)]] = True
             known = k in cal.index
             D_origin = lvl(np.array([t0]))[0] if known else 0.0
             pred[idx[o]] = render(tf[o], D, cal.at[k, "regime"] if known else "M",
                                   cal.at[k, "shut"] if known else (), p.carry, t0, D_origin,
                                   None if hol is None else (lambda t, r=k[1]: np.exp(hol.log_effect(r, t))))
-            if k[0] in eol_t.index:
-                pred[idx[o[tf[o] > eol_t[k[0]]]]] = 0.0
-        fn.last_model = dm
-        # diagnostics for reporting / dashboard
-        fn.calendar = cal
-        fn.levels = pd.Series({k: f[3] for k, f in fits.items()}, name="level")
-        fn.customers = cust
-        fn.event_windows = {"temporary": temp, "breaks": breaks}
+            if eol is not None:
+                pred[idx[o[tf[o] > eol]]] = 0.0
+        self.levels = pd.Series({k: f[3] for k, f in fits.items()}, name="level", dtype=float)
+        self._known_future = known_future
         return pred
-    return fn
+
+    def knowledge_mask(self, keys: pd.DataFrame) -> np.ndarray:
+        """Rows forecast with known-future information (customer events in the window, launches
+        without history, phase-out / after end of life, lost accounts). Valid after ``predict``."""
+        return self._known_future
+
+    def info(self) -> dict:
+        dm, hol = self.drivers, self.holidays
+        prior = self.cold_prior if self.cold_prior is not None else pd.Series(dtype=float)
+        return {
+            "season_log": dict(zip(range(1, 13), map(float, dm.season))),
+            "prebuy_log_per_pct": dict(zip(["Nov", "Dec", "Jan", "Feb"], map(float, dm.prebuy))),
+            "ev_coef_per_EVI_point": dm.ev_coef,
+            "holiday_log_effects": dict(zip(hol.names, map(float, hol.beta))) if hol else {},
+            "launch_ramp_log": list(map(float, self.ramp)) if self.ramp is not None else [],
+            "eol_fade_log": list(map(float, self.fade)) if self.fade is not None else [],
+            "customer_event_factor_log": self.event_factor,
+            "cold_start_prior_units": {r: float(np.exp(v)) for r, v in prior.items()},
+        }

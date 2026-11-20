@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import config as C
+from .. import config as C
 
 BASE = pd.Period(C.TRAIN_START, freq="M")
 

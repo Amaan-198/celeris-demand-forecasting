@@ -24,10 +24,11 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from . import panel as P
+from ..data import panel as P
 from . import structural as S
-from .drivers import EVI, prebuy_features
-from .holidays import HolidayModel, holiday_table
+from ..features.drivers import EVI, prebuy_features
+from ..features.holidays import HolidayModel, holiday_table
+from .base import Forecaster
 
 KEY = ["SKU_ID", "Region"]
 CATS = ["Product_Family", "Region", "Sales_Channel", "Customer_Name", "Powertrain_Application",
@@ -62,19 +63,17 @@ def _ewm_level(X: np.ndarray, half_life: float) -> np.ndarray:
     return out
 
 
-class LGBMForecaster:
-    def __init__(self, events: pd.DataFrame, sku: pd.DataFrame, macro: pd.DataFrame,
-                 stride: int = 2, first_origin: int = 24, horizon: int = 19,
+class LGBMForecaster(Forecaster):
+    name = "lgbm"
+
+    def __init__(self, stride: int = 2, first_origin: int = 24, horizon: int = 19,
                  params: dict | None = None, num_rounds: int = 600, seed: int = 0):
-        self.events, self.sku = events, sku
-        self.macro = macro.assign(t=P.month_index(macro["Date"])).set_index("t")
         self.stride, self.first_origin, self.horizon = stride, first_origin, horizon
         self.params = {"objective": "l1", "learning_rate": 0.04, "num_leaves": 63,
                        "min_data_in_leaf": 300, "feature_fraction": 0.8,
                        "bagging_fraction": 0.8, "bagging_freq": 1, "lambda_l2": 1.0,
                        "verbose": -1, "num_threads": 0, "seed": seed, **(params or {})}
         self.num_rounds = num_rounds
-        self.__name__ = "lgbm"
 
     # ------------------------------------------------------------------ matrices
     def _prepare(self, hist: pd.DataFrame):
@@ -153,12 +152,13 @@ class LGBMForecaster:
         return df
 
     # ------------------------------------------------------------------ fit / predict
-    def __call__(self, hist: pd.DataFrame, keys: pd.DataFrame) -> np.ndarray:
-        M = self._prepare(hist)
+    def fit(self, hist: pd.DataFrame, ctx) -> "LGBMForecaster":
+        self.events, self.sku = ctx.events, ctx.sku
+        self.macro = ctx.macro.assign(t=P.month_index(ctx.macro["Date"])).set_index("t")
+        self.M = M = self._prepare(hist)
         t0 = M["t0"]
         self.categories = {c: sorted(M["ser"][c].dropna().unique()) for c in CATS if c != "regime"}
         rows = []
-        N = len(M["ser"])
         for o in range(self.first_origin, t0, self.stride):
             alive = ~np.isnan(M["lvl"][:, o]) & (M["lvl"][:, o] > 0) & (M["reg"][:, o] >= 0)
             s_idx = np.flatnonzero(alive)
@@ -175,8 +175,10 @@ class LGBMForecaster:
         ds = lgb.Dataset(X, label=y / lvl, weight=lvl, categorical_feature=CATS, free_raw_data=False)
         self.model = lgb.train(self.params, ds, num_boost_round=self.num_rounds)
         self.n_train = len(y)
+        return self
 
-        # predict
+    def predict(self, keys: pd.DataFrame) -> np.ndarray:
+        M, t0 = self.M, self.M["t0"]
         pred = np.zeros(len(keys))
         k_idx = M["sid"].reindex(pd.MultiIndex.from_frame(keys[KEY])).to_numpy()
         ok = ~np.isnan(k_idx)
@@ -192,3 +194,8 @@ class LGBMForecaster:
         tmp[good] = p
         pred[ok] = tmp
         return pred
+
+    def info(self) -> dict:
+        imp = pd.Series(self.model.feature_importance("gain"), self.model.feature_name())
+        return {"training_rows": int(self.n_train), "num_rounds": self.num_rounds,
+                "feature_importance_gain_share": (imp / imp.sum()).round(4).sort_values(ascending=False).to_dict()}

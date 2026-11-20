@@ -21,7 +21,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import panel as P
+from ..data import panel as P
 
 KEY = ["SKU_ID", "Region"]
 

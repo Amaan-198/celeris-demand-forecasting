@@ -22,8 +22,8 @@ import json
 import numpy as np
 import pandas as pd
 
-from . import baselines as BL
-from . import panel as P
+from ..models import baselines as BL
+from ..data import panel as P
 
 KEY = ["SKU_ID", "Region"]
 INDICATORS = ["ISM_Manufacturing_PMI", "Auto_Production_YoY_Pct", "Vehicle_Inventory_Days",

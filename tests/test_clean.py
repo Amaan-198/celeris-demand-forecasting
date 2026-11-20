@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from celeris import clean as cl
+from celeris.data import clean as cl
 from celeris import config as C
 
 

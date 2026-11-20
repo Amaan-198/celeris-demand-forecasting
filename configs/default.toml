@@ -1,0 +1,69 @@
+# Celeris forecasting - all tunable settings in one place.
+#
+# Override any value from the command line without editing this file:
+#   python -m celeris.pipeline backtest --set structural.half_life=10 --tag hl10
+# or point at another file:
+#   python -m celeris.pipeline --config configs/my_experiment.toml
+
+[paths]
+raw = "data/raw"                 # competition files (train.csv, test.csv, ...)
+
+[backtest]
+origins = ["2022-10", "2023-10", "2024-10", "2025-10"]   # October, like the real origin 2026-10
+horizon = 19
+benchmarks = ["seasonal_naive", "flat_mean_12", "croston", "sba", "tsb"]
+
+[forecast]
+model = "ensemble"               # any name in celeris.models.registry
+
+[structural]                     # de-lump -> drivers -> level -> re-render (models/structural.py)
+window = 48                      # months of history used for the level
+half_life = 12.0                 # recency weighting of the level (months; 0 = off)
+clip_mult = 3.0                  # cap latent demand at clip_mult x series median (one-off orders)
+shrink = 1.0                     # global multiplier
+carry = 0.3                      # share of a shutdown month's demand added to the next order
+lost_after = 4                   # zero expected-order months in a row => lost account
+dead_months = 9                  # no orders at all for this many months => lost account
+holidays = true                  # regional holiday effects from the events calendar
+regional_season = false          # region x month seasonality (tested: worse)
+customer_events = true           # strikes / shutdowns (learned factor) and permanent level breaks
+break_min_months = 6             # months after a permanent break needed to re-estimate the level
+ramp_months = 12                 # learned launch ramp length (0 = off)
+fade_months = 6                  # learned phase-out before end of life (0 = off)
+cold_start = true                # forecast series without history (new launches)
+cold_scale = 0.6                 # calibration of the cold-start prior (backtested)
+
+[drivers]                        # shared effects on latent demand (features/drivers.py)
+fit_window = 72
+exclude_years = [2020]
+season = true
+prebuy = true
+ev = true
+macro = false                    # family macro regressions (tested: unstable, off)
+max_vars = 3
+max_lag = 6
+min_gain = 0.02
+
+[lgbm]                           # global LightGBM, direct multi-horizon (models/ml.py)
+stride = 2                       # months between training pseudo-origins
+first_origin = 24                # first pseudo-origin (months since 2019-01)
+num_rounds = 600
+seed = 0
+
+[lgbm.params]
+objective = "l1"
+learning_rate = 0.04
+num_leaves = 63
+min_data_in_leaf = 300
+feature_fraction = 0.8
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+
+[ensemble]
+members = ["structural", "lgbm"]
+weights = [0.7, 0.3]             # chosen leave-one-origin-out (0.2-0.4 on LightGBM)
+keep_structural_where_known = true   # events, launches, EOL: structural forecast only
+
+[intervals]
+n_bins = 5                       # forecast-size bins for the P10/P90 error quantiles

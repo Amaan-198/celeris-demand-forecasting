@@ -5,39 +5,40 @@ Everything shown in the dashboard is read from files written by
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
+from celeris import artifacts as A
+
 ROOT = Path(__file__).resolve().parents[1]
-PROC, INTERIM, OUT, REPORTS = ROOT / "data/processed", ROOT / "data/interim", ROOT / "outputs", \
-    ROOT / "reports"
 FILTERS = ["Product_Family", "SKU_ID", "Region", "Sales_Channel", "Customer_Name"]
 LABELS = {"Product_Family": "Family", "SKU_ID": "SKU", "Region": "Region",
           "Sales_Channel": "Channel", "Customer_Name": "Customer"}
+NEEDED = ["panel", "train_clean", "forecast_detailed", "backtest_rows", "anomaly_register", "leadlag"]
 
 
 def missing_outputs() -> list[str]:
-    need = [INTERIM / "panel.parquet", PROC / "train_clean.parquet",
-            OUT / "forecasts/forecast_detailed.csv", OUT / "backtest/rows.parquet",
-            OUT / "anomalies/anomaly_register.csv", OUT / "insights/leadlag.csv"]
-    return [str(p.relative_to(ROOT)) for p in need if not p.exists()]
+    return [A.get(n).rel for n in NEEDED if not A.exists(n)]
 
 
 @st.cache_data(show_spinner=False)
+def load(name: str):
+    """Any pipeline artifact by its registry name (see celeris/artifacts.py)."""
+    return A.load(name)
+
+
 def sku_master() -> pd.DataFrame:
-    return pd.read_parquet(PROC / "sku_master.parquet")
+    return load("sku_master")
 
 
 @st.cache_data(show_spinner="Loading history ...")
 def history() -> pd.DataFrame:
     """Clean history, one row per Date x SKU x Region (missing rows excluded)."""
-    p = pd.read_parquet(INTERIM / "panel.parquet")
+    p = load("panel")
     p = p[p["y"].notna() | p["stockout"]]
-    tr = pd.read_parquet(PROC / "train_clean.parquet",
-                         columns=["Date", "SKU_ID", "Region", "Revenue_USD", "Unit_Price_USD"])
+    tr = load("train_clean")[["Date", "SKU_ID", "Region", "Revenue_USD", "Unit_Price_USD"]]
     h = p.merge(tr, on=["Date", "SKU_ID", "Region"], how="left")
     h["Units_Sold"] = h["y"]
     h["Demand"] = h["Requested_Units"].where(h["stockout"], h["y"])
@@ -49,45 +50,38 @@ def history() -> pd.DataFrame:
     return h[keep].reset_index(drop=True)
 
 
-@st.cache_data(show_spinner=False)
 def forecast() -> pd.DataFrame:
-    return pd.read_csv(OUT / "forecasts/forecast_detailed.csv")
+    return load("forecast_detailed")
 
 
-@st.cache_data(show_spinner=False)
 def model_card() -> dict:
-    return json.loads((OUT / "forecasts/model_card.json").read_text())
+    return load("model_card")
 
 
 @st.cache_data(show_spinner=False)
 def backtest() -> tuple[pd.DataFrame, dict]:
-    rows = pd.read_parquet(OUT / "backtest/rows.parquet")
-    meta = history().drop_duplicates(["SKU_ID", "Region"], keep="last") \
-        .set_index(["SKU_ID", "Region"])[["Customer_Name", "Sales_Channel"]]
-    rows = rows.join(meta, on=["SKU_ID", "Region"])
-    return rows, json.loads((OUT / "backtest/metrics.json").read_text())
+    rows = load("backtest_rows")
+    meta = history().drop_duplicates(["SKU_ID", "Region"], keep="last")         .set_index(["SKU_ID", "Region"])[["Customer_Name", "Sales_Channel"]]
+    return rows.join(meta, on=["SKU_ID", "Region"]), load("backtest_metrics")
 
 
 @st.cache_data(show_spinner=False)
 def register() -> pd.DataFrame:
-    r = pd.read_csv(OUT / "anomalies/anomaly_register.csv")
-    fam = sku_master().set_index("SKU_ID")["Product_Family"]
-    r["Product_Family"] = r["SKU_ID"].map(fam)
-    ch = history().drop_duplicates(["SKU_ID", "Region"], keep="last") \
-        .set_index(["SKU_ID", "Region"])["Sales_Channel"]
+    r = load("anomaly_register").copy()
+    r["Product_Family"] = r["SKU_ID"].map(sku_master().set_index("SKU_ID")["Product_Family"])
+    ch = history().drop_duplicates(["SKU_ID", "Region"], keep="last").set_index(["SKU_ID", "Region"])["Sales_Channel"]
     r["Sales_Channel"] = r.set_index(["SKU_ID", "Region"]).index.map(ch)
     return r
 
 
-@st.cache_data(show_spinner=False)
 def dq_report() -> dict:
-    return json.loads((REPORTS / "data_quality.json").read_text())
+    return load("dq_report")
 
 
 @st.cache_data(show_spinner=False)
 def raw_train_profile() -> dict:
     """Before-cleaning profile of the raw extract (label variants, formats, dups)."""
-    raw = pd.read_csv(ROOT / "data/raw/train.csv", dtype=str)
+    raw = pd.read_csv(A.path("train_raw"), dtype=str)
     out = {"rows": len(raw), "columns": {}}
     for c in ["Region", "Sales_Channel", "Customer_Name", "SKU_ID", "Date"]:
         out["columns"][c] = {"distinct": int(raw[c].nunique()), "missing": int(raw[c].isna().sum())}
@@ -96,30 +90,25 @@ def raw_train_profile() -> dict:
     return out
 
 
-@st.cache_data(show_spinner=False)
 def insights(name: str) -> pd.DataFrame:
-    p = OUT / "insights" / name
-    return pd.read_csv(p) if p.suffix == ".csv" else pd.read_parquet(p)
+    """Insight tables by file name (e.g. 'leadlag.csv') or registry name."""
+    return load(name.split(".")[0])
 
 
-@st.cache_data(show_spinner=False)
 def elasticities() -> dict:
-    return json.loads((OUT / "insights/elasticities.json").read_text())
+    return load("elasticities")
 
 
-@st.cache_data(show_spinner=False)
 def macro() -> pd.DataFrame:
-    return pd.read_parquet(PROC / "macro_clean.parquet")
+    return load("macro_clean")
 
 
-@st.cache_data(show_spinner=False)
 def events() -> pd.DataFrame:
-    return pd.read_parquet(PROC / "events.parquet")
+    return load("events")
 
 
-@st.cache_data(show_spinner=False)
 def stockouts() -> pd.DataFrame:
-    return pd.read_parquet(PROC / "stockouts_clean.parquet")
+    return load("stockouts_clean")
 
 
 # ------------------------------------------------------------------ shared filters

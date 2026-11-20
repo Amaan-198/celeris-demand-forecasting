@@ -71,7 +71,6 @@ def timeline(hist_m: pd.DataFrame, fc_m: pd.DataFrame, value: str = "units", tit
     hy = "Demand" if units else "Revenue_USD"
     fy = "P50" if units else "Revenue"
     fmt = ",.0f"
-    unit = "units" if units else "USD"
     if units and show_lost and "Units_Sold" in hist_m and (hist_m["Demand"] - hist_m["Units_Sold"]).abs().sum() > 0:
         fig.add_trace(go.Scatter(x=hist_m["Date"], y=hist_m["Units_Sold"], mode="lines", line=dict(width=0),
                                  hoverinfo="skip", showlegend=False))

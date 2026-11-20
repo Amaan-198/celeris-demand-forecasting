@@ -3,7 +3,6 @@ import streamlit as st
 
 import charts as CH
 import data as D
-import theme as T
 import ui
 
 h = D.apply(D.history())
