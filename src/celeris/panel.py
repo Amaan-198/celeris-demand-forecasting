@@ -120,11 +120,53 @@ def build_panel(train: pd.DataFrame, sku: pd.DataFrame, stock: pd.DataFrame,
                                      "Size_Class", "Launch_Date", "EOL_Date", "Replaces_SKU"]]
     g = g.join(attrs, on="SKU_ID")
 
-    # regimes
-    reg = np.empty(len(g), dtype=np.int8)
-    for (_, idx) in g.groupby(key, sort=False).indices.items():
-        sub = g.iloc[idx]
-        reg[idx] = viterbi_regimes(int(sub["t"].iloc[0]), sub["y"].to_numpy())
+    return assign_regimes(g.reset_index(drop=True))
+
+
+def viterbi_batch(Y: np.ndarray) -> np.ndarray:
+    """Vectorised Viterbi for many series at once.
+
+    ``Y`` is (N, T) on the absolute month grid with NaN for unobserved months (including
+    months before a series starts, which cost nothing in any state). Returns (N, T) state
+    indices. Equivalent to ``viterbi_regimes`` per series.
+    """
+    N, T = Y.shape
+    on = _on_table(T)                                            # (S, T)
+    obs = ~np.isnan(Y)
+    pos = np.nan_to_num(Y) > 0
+    S = len(STATES)
+    trans = np.full((S, S), SWITCH)
+    np.fill_diagonal(trans, 0.0)
+    cost = np.zeros((N, S))
+    back = np.zeros((T, N, S), dtype=np.int8)
+    for t in range(T):
+        e = np.where(on[None, :, t], np.where((obs[:, t] & ~pos[:, t])[:, None], MISS, 0.0),
+                     np.where((obs[:, t] & pos[:, t])[:, None], EXTRA, 0.0))
+        if t:
+            tot = cost[:, :, None] + trans[None]                 # (N, from, to)
+            back[t] = tot.argmin(1)
+            cost = tot.min(1)
+        cost = cost + e
+    path = np.empty((N, T), dtype=np.int8)
+    path[:, -1] = cost.argmin(1)
+    rows = np.arange(N)
+    for t in range(T - 1, 0, -1):
+        path[:, t - 1] = back[t, rows, path[:, t]]
+    return path
+
+
+def assign_regimes(g: pd.DataFrame) -> pd.DataFrame:
+    """(Re)compute the Viterbi ordering regime and on-cycle flag from the rows in ``g``.
+
+    Viterbi is a smoother: the state at month t depends on later data. Backtests must
+    therefore call this on the history cut at the origin (see ``backtest.make_fold``).
+    """
+    g = g.copy()
+    sid = g.groupby(["SKU_ID", "Region"], sort=False).ngroup().to_numpy()
+    t = g["t"].to_numpy()
+    Y = np.full((sid.max() + 1, t.max() + 1), np.nan)
+    Y[sid, t] = g["y"].to_numpy()
+    reg = viterbi_batch(Y)[sid, t]
     g["regime"] = np.array(STATES)[reg]
-    g["on"] = np.array([on_mask(s, np.array([t]))[0] for s, t in zip(g["regime"], g["t"])])
-    return g.reset_index(drop=True)
+    g["on"] = _on_table(t.max() + 1)[reg, t]
+    return g

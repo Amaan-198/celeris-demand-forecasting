@@ -37,7 +37,8 @@ def truth(panel: pd.DataFrame) -> pd.Series:
 
 def make_fold(panel: pd.DataFrame, origin: str, horizon: int = HORIZON):
     t0 = int(P.month_index([origin])[0])
-    hist = panel[panel["t"] <= t0].copy()
+    # regimes must be re-estimated on the truncated history (Viterbi looks ahead)
+    hist = P.assign_regimes(panel[panel["t"] <= t0].sort_values(["SKU_ID", "Region", "t"]))
     # stockout information is only known up to the origin as well
     alive = hist.groupby(["SKU_ID", "Region"])["t"].max()
     alive = alive[alive == t0].index
