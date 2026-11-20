@@ -41,7 +41,8 @@ r = pairs.iloc[i]
 fig = go.Figure()
 top = 0
 lines = []
-for sku_id, color, role in [(r.Replaces_SKU, T.SERIES[1], "predecessor"), (r.SKU_ID, T.FORECAST, "successor")]:
+OLD, NEW = T.SERIES[1], T.SERIES[2]                # predecessor / successor, same on every chart below
+for sku_id, color, role in [(r.Replaces_SKU, OLD, "predecessor"), (r.SKU_ID, NEW, "successor")]:
     hh = h[h["SKU_ID"] == sku_id].groupby("Date")["Demand"].sum()
     ff = f[f["SKU_ID"] == sku_id].groupby("Date")["P50"].sum()
     top = max(top, hh.max() if len(hh) else 0, ff.max() if len(ff) else 0)
@@ -69,7 +70,7 @@ ui.chart(fig)
 
 c1, c2 = st.columns(2, gap="large")
 with c1:
-    fig = go.Figure(go.Bar(x=np.arange(len(ramp)), y=ramp, marker=dict(color=T.FORECAST),
+    fig = go.Figure(go.Bar(x=np.arange(len(ramp)), y=ramp, marker=dict(color=NEW),
                            hovertemplate="month %{x} after launch: %{y:.0%} of mature level<extra></extra>"))
     fig.add_hline(y=1, line=dict(color=T.INK2, width=1, dash="dot"))
     fig.update_layout(height=270, title="Launch ramp, learned from recent launches", hovermode="closest",
@@ -77,7 +78,7 @@ with c1:
                       yaxis=dict(tickformat=".0%", range=[0, 1.1]))
     ui.chart(fig)
 with c2:
-    fig = go.Figure(go.Bar(x=-np.arange(len(fade)), y=fade, marker=dict(color=T.SERIES[1]),
+    fig = go.Figure(go.Bar(x=-np.arange(len(fade)), y=fade, marker=dict(color=OLD),
                            hovertemplate="%{x} months to end of life: %{y:.0%} of normal level<extra></extra>"))
     fig.add_hline(y=1, line=dict(color=T.INK2, width=1, dash="dot"))
     fig.update_layout(height=270, title="Phase-out before end of life, learned from six past EOLs",

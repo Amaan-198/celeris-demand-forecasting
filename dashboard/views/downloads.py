@@ -26,9 +26,8 @@ st.markdown(f"<div class='lede'>Extracts follow the filters above ({D.filter_cap
 filt = tuple((k, tuple(v)) for k, v in D.active_filters().items())
 for name, (label, fn) in ITEMS.items():
     c1, c2 = st.columns([5, 1], vertical_alignment="center")
-    c1.markdown(f"**{label}**  \n<span class='note'>{name}</span>", unsafe_allow_html=True)
+    c1.markdown(f"**{label}**  \n<span class='note'>{name}, {len(fn()):,} rows</span>", unsafe_allow_html=True)
     c2.download_button("Download", lambda n=name: csv_bytes(n, filt), name, "text/csv", key=name, width="stretch")
-st.divider()
 c1, c2 = st.columns([5, 1], vertical_alignment="center")
 c1.markdown("**Data-quality report**  \n<span class='note'>data_quality.json</span>", unsafe_allow_html=True)
 c2.download_button("Download", D.A.path("dq_report").read_bytes(), "data_quality.json",

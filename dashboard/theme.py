@@ -24,6 +24,8 @@ COLOR = {**{f: SERIES[i] for i, f in enumerate(FAMILIES)},
 PAPER, INK, INK2, MUTED = "#f3f5f4", "#1f252b", "#5c6873", "#8a949c"
 RULE, GRID, AXIS, SURFACE, PAGE = "#d8dddb", "#e3e7e5", "#b9c1c4", "#f3f5f4", "#f3f5f4"
 AMBER = "#e3a21a"
+SCENARIO = "#6250d6"         # what-if scenario line (never amber: amber means "attention")
+STEEL = "#7b8892"            # bars that count history or data (not forecast)
 HISTORY = "#1f252b"          # history line (graphite)
 FORECAST = "#2a6fd0"         # forecast line
 BAND = "rgba(42,111,208,0.16)"
@@ -31,9 +33,19 @@ HATCH = "rgba(42,111,208,0.22)"
 SOFT = "#a9c4ea"             # secondary / comparison bars
 STATUS = {"good": "#0ca30c", "warning": "#fab219", "serious": "#ec835a", "critical": "#d03b3b"}
 SEQ = ["#f1f6fd", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
-DIVERGING = [[0, "#c43c3c"], [0.5, "#f3f2ef"], [1, "#2a78d6"]]
+DIVERGING = [[0, "#c43c3c"], [0.5, "#eef1f0"], [1, "#2a78d6"]]
 FONT = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
 FONT_COND = '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif'
+
+
+
+def tint(hex_color: str, amount: float) -> str:
+    """Mix a colour toward white (amount 0 = unchanged, 1 = white)."""
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    mix = lambda c: round(c + (255 - c) * amount)  # noqa: E731
+    return f"#{mix(r):02x}{mix(g):02x}{mix(b):02x}"
+
 
 pio.templates["celeris"] = go.layout.Template(layout=go.Layout(
     font=dict(family=FONT, size=12.5, color=INK2),
@@ -41,8 +53,9 @@ pio.templates["celeris"] = go.layout.Template(layout=go.Layout(
     margin=dict(l=14, r=14, t=44, b=30),
     title=dict(font=dict(size=13.5, color=INK, family=FONT), x=0, xref="paper", xanchor="left", y=0.975,
                yanchor="top", pad=dict(l=2)),
-    xaxis=dict(automargin=True, showgrid=False, linecolor=AXIS, ticks="outside", tickcolor=AXIS, ticklen=4,
-               tickfont=dict(color=MUTED), showspikes=True, spikemode="across", spikesnap="cursor",
+    xaxis=dict(automargin=True, showgrid=False, zeroline=False, linecolor=AXIS, ticks="outside", tickcolor=AXIS,
+               ticklen=4, tickfont=dict(color=MUTED), title=dict(font=dict(color=MUTED, size=11.5), standoff=8),
+               showspikes=True, spikemode="across", spikesnap="cursor",
                spikecolor=AXIS, spikethickness=1, spikedash="solid"),
     yaxis=dict(automargin=True, gridcolor=GRID, zeroline=False, linecolor=SURFACE, tickfont=dict(color=MUTED),
                title=dict(font=dict(color=MUTED, size=11.5))),
@@ -59,14 +72,21 @@ PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "sele
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap');
-html, body, [class*="st-"], .stMarkdown, button, input, textarea { font-family: %(font)s; }
+/* fonts come from .streamlit/config.toml [theme]; never set font-family on [class*="st-"]:
+   it overrides the Material Symbols icon font and icon names render as text */
 .stApp { background: %(paper)s; color: %(ink)s; }
 .block-container { padding-top: 4.4rem; padding-bottom: 5rem; max-width: 1280px; }
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
 header[data-testid="stHeader"] { background: %(paper)s; border-bottom: 1px solid %(rule)s; }
-h3 { font-family: %(font)s; font-size: 1.05rem !important; font-weight: 600 !important; color: %(ink)s;
-     margin: 2.2rem 0 0.15rem 0 !important; padding: 0.9rem 0 0 0 !important; border-top: 1px solid %(rule)s; }
+h3 { font-size: 1.12rem !important; font-weight: 600 !important; color: %(ink)s; letter-spacing: 0;
+     margin: 1.6rem 0 0.1rem 0 !important; padding: 0.9rem 0 0 0 !important; border-top: 1px solid %(rule)s; }
+
+/* product mark in the top bar: a hatched swatch (the forecast-zone convention) + name */
+[data-testid="stTopNav"]::before { content: "Celeris demand planning"; display: flex; align-items: center;
+  font-family: %(cond)s; font-weight: 600; font-size: 0.98rem; color: %(ink)s; white-space: nowrap;
+  padding: 0 22px 0 26px; margin-right: 10px; border-right: 1px solid %(rule)s; height: 1.6rem;
+  background: repeating-linear-gradient(135deg, %(blue)s 0 1.5px, transparent 1.5px 5px) left center / 16px 16px no-repeat; }
+[data-testid="stTopNavSection"] p { font-size: 0.92rem; }
 
 /* page header */
 .hdr { margin: 0 0 1.2rem 0; }

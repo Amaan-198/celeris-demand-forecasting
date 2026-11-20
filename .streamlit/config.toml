@@ -5,7 +5,18 @@ backgroundColor = "#f3f5f4"
 secondaryBackgroundColor = "#ffffff"
 textColor = "#1f252b"
 borderColor = "#d8dddb"
-font = "sans serif"
+linkColor = "#2a6fd0"
+# Fonts go through the theme (not page CSS) so Streamlit's own icon font is left alone.
+font = "'IBM Plex Sans':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+headingFont = "'IBM Plex Sans Condensed':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap"
+baseFontSize = 15
+baseRadius = "small"
+buttonRadius = "small"
+showWidgetBorder = true
+dataframeBorderColor = "#e3e7e5"
+dataframeHeaderBackgroundColor = "#e8ecea"
+dataframeHeaderTextColor = "#5c6873"
+chartCategoricalColors = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 
 [server]
 headless = true

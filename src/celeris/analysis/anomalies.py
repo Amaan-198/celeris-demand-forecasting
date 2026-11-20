@@ -124,8 +124,11 @@ def real_events(panel: pd.DataFrame, cal: pd.DataFrame, latent: pd.DataFrame,
         out.append(_rows(category="real_event", type="ordering_cycle_change", Date_From=r.Date,
                          Date_To=r.Date, SKU_ID=r.SKU_ID, Region=r.Region,
                          Customer_Name=r.Customer_Name,
-                         reason=f"Ordering cycle changed {pr} -> {r.regime} "
-                                "(M monthly, B every 2nd, Q quarterly, T 2-of-3 months)",
+                         reason=(f"Ordering cycle changed from {P.regime_name(pr)} to "
+                                 f"{P.regime_name(r.regime)} (codes {pr} -> {r.regime})"
+                                 if P.regime_name(pr) != P.regime_name(r.regime) else
+                                 f"Order months shifted within a {P.regime_name(pr)} cycle "
+                                 f"(codes {pr} -> {r.regime})"),
                          action="de-lumping and forecast use the cycle in force at each date"))
 
     # customer switches
@@ -199,8 +202,8 @@ def suspected_stockouts(panel: pd.DataFrame, events: pd.DataFrame) -> list[dict]
             out.append(_rows(category="real_event", type="stockout_suspected",
                              Date_From=r.Date, Date_To=r.Date, SKU_ID=r.SKU_ID, Region=r.Region,
                              Customer_Name=r.Customer_Name, observed=r.y, expected=r.med,
-                             reason=f"Shortfall + next-month catch-up during {e.Event_ID} "
-                                    "(not in stockout file, which is incomplete)",
+                             reason=f"Shortfall, then a catch-up the next month, during {e.Event_ID}; "
+                                    "not in the stockout file",
                              action="flagged; one-month shortfall/backorder nets out in the level"))
     return out
 

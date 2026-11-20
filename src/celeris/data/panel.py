@@ -29,6 +29,12 @@ BASE = pd.Period(C.TRAIN_START, freq="M")
 
 STATES = ["M", "B0", "B1", "Q0", "Q1", "Q2", "T0", "T1", "T2"]
 PERIOD = {"M": 1, "B": 2, "Q": 3, "T": 3}
+CYCLE_NAME = {"M": "monthly", "B": "every 2nd month", "Q": "quarterly", "T": "2 of every 3 months"}
+
+
+def regime_name(state: str) -> str:
+    """Plain-language ordering cycle for a regime code (phase dropped): 'Q1' -> 'quarterly'."""
+    return CYCLE_NAME.get(str(state)[:1], str(state))
 
 MISS = 1.0     # expected order month observed as zero (holiday, stockout, noise)
 EXTRA = 2.0    # order observed in an expected off month

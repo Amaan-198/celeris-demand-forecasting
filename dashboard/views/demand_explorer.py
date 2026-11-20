@@ -1,5 +1,4 @@
 import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -7,6 +6,7 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.data.panel import regime_name
 
 h = D.apply(D.history())
 if h.empty:
@@ -30,13 +30,21 @@ level = st.segmented_control("Break down by", ["SKU_ID", "Region", "Customer_Nam
 level = level or "SKU_ID"
 tm = recent.groupby(["Product_Family", level])["Demand"].sum().reset_index()
 tm = tm[tm["Demand"] > 0]
-fig = px.treemap(tm, path=[px.Constant("All families"), "Product_Family", level], values="Demand",
-                 color="Product_Family", color_discrete_map={**T.COLOR, "(?)": T.PAPER})
-fig.update_traces(texttemplate="%{label}<br>%{value:,.0f}", textfont=dict(family=T.FONT, size=12),
-                  hovertemplate="<b>%{label}</b><br>%{value:,.0f} units<br>%{percentRoot:.1%} of total<extra></extra>",
-                  marker=dict(line=dict(color=T.PAPER, width=1.5)), root=dict(color=T.PAPER),
-                  pathbar=dict(visible=True, textfont=dict(family=T.FONT)), tiling=dict(pad=2))
-fig.update_layout(height=430, margin=dict(t=30, l=0, r=0, b=0))
+fam = tm.groupby("Product_Family")["Demand"].sum()
+ids = ["all"] + [f"f/{f}" for f in fam.index] + [f"f/{a}/{b}" for a, b in zip(tm["Product_Family"], tm[level])]
+fig = go.Figure(go.Treemap(
+    ids=ids, labels=["All families", *fam.index, *tm[level]],
+    parents=["", *["all"] * len(fam), *[f"f/{a}" for a in tm["Product_Family"]]],
+    values=[fam.sum(), *fam.values, *tm["Demand"]], branchvalues="total",
+    marker=dict(colors=[T.PAPER, *[T.COLOR.get(f, T.STEEL) for f in fam.index],
+                        *[T.tint(T.COLOR.get(f, T.STEEL), 0.78) for f in tm["Product_Family"]]],
+                line=dict(color=T.PAPER, width=1.5)),
+    texttemplate="%{label}<br>%{value:,.0f}",
+    textfont=dict(family=T.FONT, size=12, color=[T.PAPER, *["white"] * len(fam), *[T.INK] * len(tm)]),
+    tiling=dict(pad=2), root=dict(color=T.PAPER),
+    pathbar=dict(visible=True, textfont=dict(family=T.FONT, color=T.INK2), thickness=22),
+    hovertemplate="<b>%{label}</b><br>%{value:,.0f} units<br>%{percentRoot:.1%} of total<extra></extra>"))
+fig.update_layout(height=460, margin=dict(t=30, l=0, r=0, b=0))
 ui.chart(fig)
 
 # ---------------------------------------------------------------- series
@@ -63,7 +71,9 @@ with c1:
     fig = go.Figure(go.Bar(x=months, y=prof.values - 1, base=1, marker=dict(color=T.FORECAST),
                            hovertemplate="%{x}: %{y:.2f}× an average month<extra></extra>"))
     fig.add_hline(y=1, line=dict(color=T.INK2, width=1))
-    fig.update_layout(height=290, hovermode="closest", yaxis=dict(tickformat=".2f", ticksuffix="×"),
+    span = max(abs(prof.values - 1).max() * 1.2, 0.05)
+    fig.update_layout(height=290, hovermode="closest",
+                      yaxis=dict(tickformat=".2f", ticksuffix="×", range=[1 - span, 1 + span]),
                       xaxis=dict(showspikes=False))
     ui.chart(fig)
     ui.note("Order cycles, plant shutdowns (EU August, NA July, Lunar New Year, Ramadan) and pre-buying "
@@ -89,23 +99,17 @@ last = h.sort_values("Date").groupby(["SKU_ID", "Region"]).tail(1)
 ic = D.insights("intermittency.csv")
 tab = last.merge(ic, on=["SKU_ID", "Region"], how="left", suffixes=("", "_ic"))
 tab = tab.join(sk[["Lifecycle_Status", "Replaces_SKU"]], on="SKU_ID")
-names = {"M": "monthly", "B0": "every 2nd month", "B1": "every 2nd month", "Q0": "quarterly", "Q1": "quarterly",
-         "Q2": "quarterly", "T0": "2 of every 3 months", "T1": "2 of every 3 months", "T2": "2 of every 3 months"}
-tab["cycle"] = tab["regime"].map(names)
+tab["cycle"] = tab["regime"].map(regime_name)
 c1, c2 = st.columns(2, gap="large")
 for col, by_, title, order in [(c1, "cycle", "Ordering cycle", ["monthly", "every 2nd month", "quarterly", "2 of every 3 months"]),
                                (c2, "sbc_class", "Intermittency class", ["smooth", "intermittent", "erratic", "lumpy", "insufficient"])]:
-    v = tab[by_].value_counts().reindex(order).dropna()
-    fig = go.Figure(go.Bar(x=v.values, y=v.index, orientation="h", marker=dict(color=T.FORECAST),
-                           text=[f"{int(x):,}" for x in v.values], textposition="outside", cliponaxis=False,
-                           hovertemplate="%{y}: %{x:,} series<extra></extra>"))
-    fig.update_layout(title=title, height=230, hovermode="closest", yaxis=dict(autorange="reversed", ticksuffix="  "),
-                      xaxis=dict(visible=False, range=[0, v.max() * 1.2]))
+    v = tab[by_].value_counts().reindex(order[::-1]).dropna().astype(int)
+    fig = CH.ranked_bars(v, title, hover="%{y}: %{x:,} series", sort=False)
     with col:
         ui.chart(fig)
 show = tab[["SKU_ID", "Region", "Customer_Name", "Sales_Channel", "Powertrain", "cycle", "sbc_class", "ADI", "CV2",
             "Launch_Date", "EOL_Date", "Lifecycle_Status", "Replaces_SKU"]].sort_values(["SKU_ID", "Region"])
-st.dataframe(ui.dashes(show), hide_index=True, width="stretch", height=320,
+ui.table(ui.dashes(show), 10,
              column_config={"Customer_Name": "customer", "Sales_Channel": "channel", "sbc_class": "class",
                             "ADI": st.column_config.NumberColumn("ADI", format="%.2f",
                                                                  help="average months between orders"),

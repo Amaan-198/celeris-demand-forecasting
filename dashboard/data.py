@@ -23,19 +23,34 @@ def missing_outputs() -> list[str]:
     return [A.get(n).rel for n in NEEDED if not A.exists(n)]
 
 
-@st.cache_data(show_spinner=False)
 def load(name: str):
-    """Any pipeline artifact by its registry name (see celeris/artifacts.py)."""
+    """Any pipeline artifact by its registry name (see celeris/artifacts.py). Cached per file
+    version, so re-running a pipeline stage shows up without restarting the dashboard."""
+    p = A.path(name)
+    return _load(name, p.stat().st_mtime_ns if p.exists() else 0)
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def _load(name: str, version: int):
     return A.load(name)
+
+
+def _version(*names: str) -> tuple:
+    """Cache key for values derived from several artifacts."""
+    return tuple(A.path(n).stat().st_mtime_ns if A.path(n).exists() else 0 for n in names)
 
 
 def sku_master() -> pd.DataFrame:
     return load("sku_master")
 
 
-@st.cache_data(show_spinner="Loading history ...")
 def history() -> pd.DataFrame:
     """Clean history, one row per Date x SKU x Region (missing rows excluded)."""
+    return _history(_version("panel", "train_clean"))
+
+
+@st.cache_data(show_spinner="Loading history ...", max_entries=2)
+def _history(version: tuple) -> pd.DataFrame:
     p = load("panel")
     p = p[p["y"].notna() | p["stockout"]]
     tr = load("train_clean")[["Date", "SKU_ID", "Region", "Revenue_USD", "Unit_Price_USD"]]
@@ -58,15 +73,24 @@ def model_card() -> dict:
     return load("model_card")
 
 
-@st.cache_data(show_spinner=False)
 def backtest() -> tuple[pd.DataFrame, dict]:
+    return _backtest(_version("backtest_rows", "backtest_metrics", "panel", "train_clean"))
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def _backtest(version: tuple) -> tuple[pd.DataFrame, dict]:
     rows = load("backtest_rows")
-    meta = history().drop_duplicates(["SKU_ID", "Region"], keep="last")         .set_index(["SKU_ID", "Region"])[["Customer_Name", "Sales_Channel"]]
+    meta = (history().drop_duplicates(["SKU_ID", "Region"], keep="last")
+            .set_index(["SKU_ID", "Region"])[["Customer_Name", "Sales_Channel"]])
     return rows.join(meta, on=["SKU_ID", "Region"]), load("backtest_metrics")
 
 
-@st.cache_data(show_spinner=False)
 def register() -> pd.DataFrame:
+    return _register(_version("anomaly_register", "sku_master", "panel", "train_clean"))
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def _register(version: tuple) -> pd.DataFrame:
     r = load("anomaly_register").copy()
     r["Product_Family"] = r["SKU_ID"].map(sku_master().set_index("SKU_ID")["Product_Family"])
     ch = history().drop_duplicates(["SKU_ID", "Region"], keep="last").set_index(["SKU_ID", "Region"])["Sales_Channel"]

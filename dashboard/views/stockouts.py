@@ -37,8 +37,8 @@ fig.add_trace(go.Scatter(x=m["dt"], y=m["Shipped_Units"], name="Shipped", mode="
 fig.add_trace(go.Scatter(x=m["dt"], y=m["Requested_Units"], name="Requested", mode="lines", fill="tonexty",
                          fillcolor="rgba(214,69,65,0.18)", line=dict(color=T.STATUS["critical"], width=1.6),
                          hovertemplate="%{y:,.0f} requested<extra></extra>"))
-fig.add_vrect(x0="2021-03-01", x1="2022-09-30", fillcolor="#e6ecf6", opacity=0.6, line_width=0, layer="below")
-fig.add_annotation(x="2021-03-01", y=1, yref="paper", text="Semiconductor allocation (EV-019)", showarrow=False,
+fig.add_vrect(x0="2021-03-01", x1="2022-09-30", fillcolor=T.GRID, opacity=0.7, line_width=0, layer="below")
+fig.add_annotation(x="2021-03-01", y=1, yref="paper", text="Semiconductor allocation, Mar 2021 – Sep 2022", showarrow=False,
                    xanchor="left", yanchor="top", xshift=4, font=dict(size=11, color=T.INK2))
 fig.update_layout(height=340, yaxis=dict(rangemode="tozero"))
 ui.chart(fig)
@@ -57,27 +57,33 @@ with c1:
                       yaxis=dict(ticksuffix="  "), legend=dict(traceorder="normal"))
     ui.chart(fig)
 with c2:
-    fam = s.groupby("Product_Family")["Lost_Units"].sum().sort_values()
-    fig = go.Figure(go.Bar(x=fam.values, y=fam.index, orientation="h",
-                           marker=dict(color=[T.COLOR.get(f) for f in fam.index]),
-                           text=[CH.fmt(v) for v in fam.values], textposition="outside", cliponaxis=False,
-                           hovertemplate="%{y}: %{x:,.0f} lost units<extra></extra>"))
-    fig.update_layout(title="Lost units by family", height=280, hovermode="closest", yaxis=dict(ticksuffix="  "),
-                      xaxis=dict(visible=False, range=[0, fam.max() * 1.2]))
-    ui.chart(fig)
+    fam = s.groupby("Product_Family")["Lost_Units"].sum()
+    ui.chart(CH.ranked_bars(fam, "Lost units by family", text=[CH.fmt(v) for v in fam.sort_values()],
+                            hover="%{y}: %{x:,.0f} lost units"))
 ui.note("The forecast window has no supply limits, so the forecast is unconstrained demand: what customers "
         "will request, not what can be shipped.")
 
-ui.section("Recorded stockout months")
-st.dataframe(s.sort_values(["Date", "SKU_ID"]).drop(columns=["Customer_Name", "Sales_Channel"]), hide_index=True,
-             width="stretch", height=300,
-             column_config={"Fill_Rate_Pct": st.column_config.ProgressColumn("fill rate", format="%.0f%%",
-                                                                             min_value=0, max_value=100)})
+ui.section("Recorded stockout months",
+           f"{int((s['Requested_Units'] + s['Carried_In_Units'] == 0).sum()):,} records fall in months with nothing "
+           "requested (off-cycle months of non-monthly buyers); they have no fill rate.")
+tab = s.sort_values(["Date", "SKU_ID"]).drop(columns=["Customer_Name", "Sales_Channel", "Fill_Rate_Pct"])
+asked = tab["Requested_Units"] + tab["Carried_In_Units"]
+tab.insert(tab.columns.get_loc("Lost_Units") + 1, "fill", 100 * tab["Shipped_Units"] / asked.where(asked > 0))
+num = lambda label: st.column_config.NumberColumn(label, format="localized")  # noqa: E731
+ui.table(tab, 10,
+             column_config={"Date": "month", "SKU_ID": "SKU", "Region": "region", "Product_Family": "family",
+                            "Requested_Units": num("requested"), "Carried_In_Units": num("carried in"),
+                            "Shipped_Units": num("shipped"), "Backordered_Units": num("back-ordered"),
+                            "Lost_Units": num("lost"), "Stockout_Days": num("days out"), "Reason": "reason",
+                            "fill": st.column_config.ProgressColumn("fill rate", format="%.0f%%",
+                                                                    min_value=0, max_value=100)})
 if len(sus):
     ui.section("Suspected, not recorded", "A shortfall followed by a catch-up the next month during a supply "
                                           "constraint, but missing from the stockout file (which is known to be "
                                           "incomplete).")
-    st.dataframe(sus[["Date_From", "SKU_ID", "Region", "Customer_Name", "observed", "expected", "reason"]],
-                 hide_index=True, width="stretch", height=250,
-                 column_config={"Date_From": "month", "observed": st.column_config.NumberColumn(format="%.0f"),
-                                "expected": st.column_config.NumberColumn(format="%.0f")})
+    ui.table(sus[["Date_From", "SKU_ID", "Region", "Customer_Name", "observed", "expected", "reason"]], 8,
+                 column_config={"Date_From": "month", "SKU_ID": "SKU", "Region": "region",
+                                "Customer_Name": "customer",
+                                "observed": st.column_config.NumberColumn("shipped", format="%.0f"),
+                                "expected": st.column_config.NumberColumn("usual level", format="%.0f"),
+                                "reason": st.column_config.TextColumn("reason", width="large")})

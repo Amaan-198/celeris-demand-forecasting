@@ -19,7 +19,7 @@ import data as D  # noqa: E402
 import theme as T  # noqa: E402
 import ui  # noqa: E402
 
-for _m in (T, charts, ui):          # pick up edits to the helper modules without a restart
+for _m in (T, charts, ui, D):       # pick up edits to the helper modules without a restart
     importlib.reload(_m)
 
 st.set_page_config(page_title="Celeris · Planning Control Tower", page_icon=":material/insights:",

@@ -47,3 +47,13 @@ def dashes(df):
     obj = df.select_dtypes(exclude="number").columns
     df[obj] = df[obj].astype("object").where(df[obj].notna(), "–")
     return df
+
+
+ROW = 34
+
+
+def table(df, max_rows: int = 30, **kw) -> None:
+    """st.dataframe sized to its content: up to ``max_rows`` rows show without an inner
+    scrollbar (longer tables scroll). Row height is fixed so the sizing is exact."""
+    st.dataframe(df, hide_index=True, width="stretch", row_height=ROW,
+                 height=ROW * (min(len(df), max_rows) + 1) + 3, **kw)

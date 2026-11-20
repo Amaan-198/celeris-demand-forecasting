@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import charts as CH
 import data as D
 import theme as T
 import ui
@@ -48,23 +49,16 @@ ui.kpis([
 # ---------------------------------------------------------------- taxonomy
 ui.section("Issues by kind", "Each issue, how many rows it touched, and what the pipeline did about it. "
                              "Source: reports/data_quality.json (machine-readable).")
-gt = err.groupby("group")["rows"].sum().sort_values()
-if True:
-    fig = go.Figure(go.Bar(x=gt.values, y=gt.index, orientation="h", marker=dict(color=T.FORECAST),
-                           text=[f"{v:,}" for v in gt.values], textposition="outside", cliponaxis=False,
-                           hovertemplate="%{y}: %{x:,} rows<extra></extra>"))
-    fig.update_layout(title="Rows affected by kind", height=280, hovermode="closest",
-                      xaxis=dict(visible=False, range=[0, gt.max() * 1.3]), yaxis=dict(ticksuffix="  "))
-    ui.chart(fig)
-if True:
-    tab = err.sort_values(["group", "rows"], ascending=[True, False])[["group", "issue", "file", "rows", "action"]]
-    st.dataframe(tab, hide_index=True, width="stretch", height=420,
-                 column_config={"group": st.column_config.TextColumn("kind", width=140),
-                                "issue": st.column_config.TextColumn("issue", width=380),
-                                "file": st.column_config.TextColumn("file", width=150),
-                                "rows": st.column_config.ProgressColumn("rows", format="%d", min_value=0,
-                                                                        max_value=int(tab["rows"].max())),
-                                "action": st.column_config.TextColumn("action taken", width=330)})
+gt = err.groupby("group")["rows"].sum()
+ui.chart(CH.ranked_bars(gt, "Rows affected by kind", hover="%{y}: %{x:,} rows"))
+tab = err.sort_values(["group", "rows"], ascending=[True, False])[["group", "issue", "file", "rows", "action"]]
+ui.table(tab,
+             column_config={"group": st.column_config.TextColumn("kind", width=120),
+                            "issue": st.column_config.TextColumn("issue", width=330),
+                            "file": st.column_config.TextColumn("file", width=140),
+                            "rows": st.column_config.ProgressColumn("rows", format="%d", min_value=0, width=130,
+                                                                    max_value=int(tab["rows"].max())),
+                            "action": st.column_config.TextColumn("action taken", width=400)})
 
 # ---------------------------------------------------------------- before / after
 ui.section("Before and after", "Distinct values per field in the raw extract and after cleaning (log scale). "
@@ -85,12 +79,12 @@ with c1:
                              textfont=dict(color=T.INK2, size=11.5),
                              hovertemplate="%{y}: %{x:,} distinct values in the raw extract<extra></extra>"))
     fig.add_trace(go.Scatter(x=ba["clean"], y=ba["field"], mode="markers+text", name="clean",
-                             marker=dict(size=11, color=T.FORECAST, line=dict(color="white", width=1.5)),
+                             marker=dict(size=11, color=T.INK, line=dict(color="white", width=1.5)),
                              text=[f"{v:,}" for v in ba["clean"]], textposition="middle left",
                              textfont=dict(color=T.INK, size=11.5),
                              hovertemplate="%{y}: %{x:,} distinct values after cleaning<extra></extra>"))
-    fig.update_layout(height=290, hovermode="closest", xaxis=dict(type="log", title="distinct values",
-                      range=[np.log10(2), np.log10(6000)], showspikes=False), yaxis=dict(ticksuffix="  "))
+    fig.update_layout(height=290, hovermode="closest", yaxis=dict(ticksuffix="  "),
+                      xaxis={**CH.log_axis("distinct values (log scale)"), "range": [np.log10(2), np.log10(6000)]})
     ui.chart(fig)
 with c2:
     st.markdown(f"""
@@ -131,14 +125,21 @@ ind = st.selectbox("Indicator", [c for c in cm.columns if c not in ("Date", "Yea
 r = rawm.assign(raw=pd.to_numeric(rawm[ind], errors="coerce"))[["Date", "raw"]]
 j = cm[["Date", ind]].merge(r.drop_duplicates("Date"), on="Date", how="left")
 diff = j[((j["raw"] - j[ind]).abs() > 1e-6 * (1 + j[ind].abs())) | j["raw"].isna()]
+dates = pd.to_datetime(cm["Date"])
 fig = go.Figure()
-fig.add_trace(go.Scatter(x=cm["Date"], y=cm[ind], name="clean", mode="lines", line=dict(color=T.HISTORY, width=1.8)))
-fig.add_trace(go.Scatter(x=diff["Date"], y=diff["raw"].fillna(diff[ind]), name="raw value corrected",
+fig.add_trace(go.Scatter(x=dates, y=cm[ind], name="clean", mode="lines", line=dict(color=T.HISTORY, width=1.8),
+                         hovertemplate="%{x|%b %Y}: %{y:.2f}<extra>clean</extra>"))
+fig.add_trace(go.Scatter(x=pd.to_datetime(diff["Date"]), y=diff["raw"].fillna(diff[ind]), name="raw value corrected",
                          mode="markers", marker=dict(size=9, color=T.AMBER, symbol="circle-open", line=dict(width=2)),
-                         customdata=np.c_[diff[ind]],
-                         hovertemplate="%{x}: raw %{y} → clean %{customdata[0]:.2f}<extra></extra>"))
-fig.add_vrect(x0="2026-11", x1=cm["Date"].max(), fillcolor="#e6ecf6", opacity=0.5, line_width=0, layer="below")
-fig.update_layout(height=300, xaxis=dict(type="category", nticks=12))
+                         customdata=np.c_[diff[ind], diff["raw"].isna()],
+                         hovertemplate="%{x|%b %Y}: raw %{y:.2f} → clean %{customdata[0]:.2f}<extra></extra>"))
+lo, hi = float(np.nanmin([cm[ind].min(), diff["raw"].min()])), float(np.nanmax([cm[ind].max(), diff["raw"].max()]))
+pad = (hi - lo) * 0.08
+CH.add_projection_zone(fig, dates[dates >= "2026-11-01"], hi + pad, bottom=min(lo - pad, 0) if lo < 0 else 0,
+                       label="Given for the forecast window", label_inside=False)
+CH.zone_to_back(fig)
+fig.update_layout(height=300, yaxis=dict(title=None),
+                  xaxis=dict(type="date", range=[dates.min(), dates.max() + pd.DateOffset(days=20)]))
 ui.chart(fig)
 ui.note(f"{len(diff)} corrected values for this indicator. Indicators are given for the forecast window "
-        "(shaded) and are used for scenarios, not in the point forecast.")
+        "(hatched) and are used for scenarios, not in the point forecast.")

@@ -42,21 +42,74 @@ def _range_buttons() -> dict:
     return dict(buttons=[dict(count=3, label="3Y", step="year", stepmode="backward"),
                          dict(count=5, label="5Y", step="year", stepmode="backward"),
                          dict(step="all", label="All")],
-                x=0, y=1.02, yanchor="bottom", bgcolor="#e6eae8", activecolor="#cfdcf0",
+                x=0, y=1.02, yanchor="bottom", bgcolor=T.GRID, activecolor="#cfdcf0",
                 font=dict(size=11, color=T.INK2), bordercolor="#e6eae8")
 
 
-def add_projection_zone(fig: go.Figure, dates: pd.Series, top: float, row=None, col=None) -> None:
+def add_projection_zone(fig: go.Figure, dates: pd.Series, top: float, row=None, col=None,
+                        bottom: float = 0.0, label: str = "Forecast", label_inside: bool = True) -> None:
     """Hatched band behind the forecast months (drafting convention for a projection).
-    Drawn as bars so it can carry a fill pattern; it sits below the lines."""
+    Drawn as bars so it can carry a fill pattern; it sits below the lines. ``bottom`` lets the
+    band cover negative values (growth rates)."""
     kw = dict(row=row, col=col) if row else {}
-    fig.add_trace(go.Bar(x=dates, y=[top] * len(dates), marker=dict(
+    dates = pd.to_datetime(pd.Series(dates))
+    fig.add_trace(go.Bar(x=dates, y=[top - bottom] * len(dates), base=bottom, marker=dict(
         color="rgba(0,0,0,0)", line=dict(width=0),
         pattern=dict(shape="/", fgcolor=T.HATCH, size=7, solidity=0.12)),
         width=31 * 24 * 3600 * 1000, hoverinfo="skip", showlegend=False, name="forecast window"), **kw)
-    fig.add_annotation(x=dates.min(), y=top, text="Forecast", showarrow=False, xanchor="left", yanchor="top",
-                       xshift=-8, yshift=-2, font=dict(color=T.FORECAST, size=11.5), **kw)
+    if label:                                   # narrow zones: label sits just left of the band
+        fig.add_annotation(x=dates.min(), y=top, text=label, showarrow=False, yanchor="top", yshift=-2,
+                           xanchor="left" if label_inside else "right", xshift=-8 if label_inside else -18,
+                           font=dict(color=T.FORECAST, size=11.5), **kw)
     fig.update_layout(barmode="overlay")
+
+
+def zone_to_back(fig: go.Figure) -> None:
+    """Move the projection band behind every other trace."""
+    zone = [t for t in fig.data if t.name == "forecast window"]
+    fig.data = tuple(zone + [t for t in fig.data if t.name != "forecast window"])
+
+
+def add_backtest_paths(fig: go.Figure, bt: pd.DataFrame, col: str = "pred", max_h: int = 12) -> None:
+    """Overlay what the method forecast from each backtest origin on the history timeline.
+    Origins are a year apart, so the first ``max_h`` = 12 months of each tile without overlap."""
+    bt = bt[bt["h"] <= max_h]
+    if bt.empty:
+        return
+    a = bt.groupby(["origin", "Date"])[col].sum().reset_index()
+    for i, (o, d) in enumerate(a.groupby("origin")):
+        fig.add_trace(go.Scatter(x=pd.to_datetime(d["Date"]), y=d[col], mode="lines", legendgroup="bt",
+                                 name="Backtest, 1–12 months ahead", showlegend=i == 0,
+                                 line=dict(color=T.FORECAST, width=1.3, dash="dot"),
+                                 hovertemplate="%{y:,.0f}<extra>forecast made " + str(o) + "</extra>"))
+
+
+def ranked_bars(v: pd.Series, title: str = "", color=T.STEEL, text=None, hover: str = "%{y}: %{x:,}",
+                xfmt: str = "", signed: bool = False, height: int | None = None, sort: bool = True) -> go.Figure:
+    """Horizontal bars, largest at the top, labelled at the bar end. One colour: the axis
+    labels already name the categories. ``signed`` draws bars both sides of a zero rule.
+    With ``sort=False`` the given order is kept (first item at the bottom)."""
+    v = v.sort_values() if sort else v
+    text = [f"{x:,}" for x in v.values] if text is None else list(text)
+    fig = go.Figure(go.Bar(x=v.values, y=[str(i) for i in v.index], orientation="h", text=text,
+                           textposition="outside", cliponaxis=False, marker=dict(color=color, line=dict(width=0)),
+                           textfont=dict(color=T.INK2, size=11.5), hovertemplate=hover + "<extra></extra>"))
+    if signed:
+        lim = max(abs(v.min()), abs(v.max()), 1e-9) * 1.3
+        lo, hi = (-lim, lim * 0.15) if v.max() <= 0 else (-lim * 0.15, lim) if v.min() >= 0 else (-lim, lim)
+        xa = dict(range=[lo, hi], tickformat=xfmt, showspikes=False, zeroline=True, zerolinecolor=T.INK2,
+                  zerolinewidth=1, showgrid=True, gridcolor=T.GRID)
+    else:
+        xa = dict(visible=False, range=[0, max(v.max(), 1e-9) * 1.22])
+    fig.update_layout(title=title, height=height or (56 + 28 * len(v)) + (24 if title else 0),
+                      hovermode="closest", bargap=0.32, xaxis=xa, yaxis=dict(ticksuffix="  ", showgrid=False),
+                      margin=dict(t=44 if title else 8, l=12, r=12, b=24 if signed else 8))
+    return fig
+
+
+def log_axis(title: str = "") -> dict:
+    """Log axis with ticks at powers of ten only (no '2 5' minor labels)."""
+    return dict(type="log", dtick=1, title=title, showspikes=False, showgrid=True, gridcolor=T.GRID)
 
 
 def timeline(hist_m: pd.DataFrame, fc_m: pd.DataFrame, value: str = "units", title: str = "",
@@ -96,8 +149,7 @@ def timeline(hist_m: pd.DataFrame, fc_m: pd.DataFrame, value: str = "units", tit
         add_projection_zone(fig, fc_m["Date"], max(hist_m[hy].max() if len(hist_m) else 0,
                                                    fc_m["P90"].max() if "P90" in fc_m and units else 0,
                                                    fc_m[fy].max()) * 1.08)
-    zone = [t for t in fig.data if t.name == "forecast window"]
-    fig.data = tuple(zone + [t for t in fig.data if t.name != "forecast window"])
+    zone_to_back(fig)
     fig.update_layout(title=title, height=height, yaxis=dict(title=None, rangemode="tozero", ticksuffix=" " if units else ""),
                       xaxis=dict(type="date", rangeselector=_range_buttons()),
                       margin=dict(t=64 if title else 48, l=14, r=16, b=30))
@@ -106,24 +158,20 @@ def timeline(hist_m: pd.DataFrame, fc_m: pd.DataFrame, value: str = "units", tit
 
 def mix_bars(hist: pd.DataFrame, fc: pd.DataFrame, by: str, title: str) -> go.Figure:
     """Share of the forecast window by category, labelled with the change in average
-    monthly demand vs the last 12 months. Colour = the category's fixed slot."""
+    monthly demand vs the last 12 months."""
     a = hist.groupby(by)["Demand"].sum() / 12
     b = fc.groupby(by)["P50"].sum() / 19
-    d = pd.DataFrame({"now": a, "fc": b}).fillna(0).sort_values("fc")
+    d = pd.DataFrame({"now": a, "fc": b}).fillna(0)
     d["share"] = d["fc"] / d["fc"].sum()
     d["chg"] = d["fc"] / d["now"].replace(0, np.nan) - 1
-    lab = [f"{s_:.1%}   <span style='color:{T.MUTED}'>{'new' if pd.isna(c) else f'{c:+.1%}'}</span>"
+    d = d.sort_values("share")
+    lab = [f"{s_:.1%}  <span style='color:{T.MUTED}'>{'new' if pd.isna(c) else f'{c:+.1%}'}</span>"
            for s_, c in zip(d["share"], d["chg"])]
-    fig = go.Figure(go.Bar(
-        x=d["share"], y=d.index, orientation="h", text=lab, textposition="outside", cliponaxis=False,
-        marker=dict(color=[T.COLOR.get(c, T.FORECAST) for c in d.index], line=dict(width=0)),
-        customdata=np.c_[d["now"], d["fc"], d["chg"].fillna(0)],
-        hovertemplate="<b>%{y}</b><br>share of forecast %{x:.1%}<br>%{customdata[0]:,.0f} → "
-                      "%{customdata[1]:,.0f} units/month (%{customdata[2]:+.1%})<extra></extra>"))
-    fig.update_layout(title=title, height=64 + 30 * len(d), hovermode="closest", bargap=0.35,
-                      xaxis=dict(visible=False, range=[0, d["share"].max() * 1.75]),
-                      yaxis=dict(showgrid=False, ticksuffix="  ", tickfont=dict(color=T.INK2, size=12)),
-                      margin=dict(t=44, l=12, r=12, b=8))
+    fig = ranked_bars(d["share"], title, color=T.FORECAST, text=lab)
+    fig.update_traces(customdata=np.c_[d["now"], d["fc"], d["chg"].fillna(0)],
+                      hovertemplate="<b>%{y}</b><br>share of forecast %{x:.1%}<br>%{customdata[0]:,.0f} → "
+                                    "%{customdata[1]:,.0f} units/month (%{customdata[2]:+.1%})<extra></extra>")
+    fig.update_xaxes(range=[0, d["share"].max() * 1.7])
     return fig
 
 

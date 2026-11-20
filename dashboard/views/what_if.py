@@ -71,28 +71,21 @@ a["dt"] = pd.to_datetime(a["Date"])
 delta = a["scenario"].sum() / a["P50"].sum() - 1
 ui.kpis([
     ("Base forecast, 19 months", CH.fmt(a["P50"].sum()) + "<small>units</small>", "P50"),
-    ("Scenario", CH.fmt(a["scenario"].sum()) + "<small>units</small>", what, True),
-    ("Difference", f"{delta * 100:+.2f}%", f"{a['scenario'].sum() - a['P50'].sum():+,.0f} units"),
+    ("Scenario", CH.fmt(a["scenario"].sum()) + "<small>units</small>", what),
+    ("Difference", f"{delta * 100:+.1f}%", f"{a['scenario'].sum() - a['P50'].sum():+,.0f} units"),
 ])
 fig = go.Figure()
 fig.add_trace(go.Scatter(x=a["dt"], y=a["P50"], name="Base forecast", mode="lines",
                          line=dict(color=T.FORECAST, width=2.2), hovertemplate="%{y:,.0f}<extra>base</extra>"))
 fig.add_trace(go.Scatter(x=a["dt"], y=a["scenario"], name="Scenario", mode="lines", fill="tonexty",
-                         fillcolor="rgba(227,162,26,0.18)", line=dict(color=T.AMBER, width=2.2),
+                         fillcolor="rgba(98,80,214,0.12)", line=dict(color=T.SCENARIO, width=2.2, dash="dash"),
                          hovertemplate="%{y:,.0f}<extra>scenario</extra>"))
 fig.update_layout(height=360, title="Monthly forecast, base and scenario")
 ui.chart(fig)
 
 g = f.groupby("Product_Family")[["P50", "scenario"]].sum()
 g["impact"] = g["scenario"] / g["P50"] - 1
-g = g.sort_values("impact")
-fig = go.Figure(go.Bar(x=g["impact"], y=g.index, orientation="h",
-                       marker=dict(color=[T.COLOR.get(x) for x in g.index]),
-                       text=[f"{v:+.2%}" for v in g["impact"]], textposition="outside", cliponaxis=False,
-                       hovertemplate="%{y}: %{x:+.2%}<extra></extra>"))
-lim = max(g["impact"].abs().max() * 1.35, 0.002)
-fig.add_vline(x=0, line=dict(color=T.INK2, width=1))
-fig.update_layout(height=300, title="Impact by family over the 19 months", hovermode="closest",
-                  xaxis=dict(tickformat="+.1%", range=[-lim, lim], showspikes=False), yaxis=dict(ticksuffix="  "))
+fig = CH.ranked_bars(g["impact"], "Impact by family over the 19 months", color=T.SCENARIO, signed=True,
+                     xfmt="+.0%", text=[f"{v:+.1%}" for v in g["impact"].sort_values()], hover="%{y}: %{x:+.1%}")
 ui.chart(fig)
 ui.note(how)

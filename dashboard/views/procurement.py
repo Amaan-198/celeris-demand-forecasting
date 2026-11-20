@@ -54,24 +54,38 @@ ui.kpis([
 ])
 
 m = s.groupby("release")[["P50", "buffer"]].sum().reset_index()
+PLAN_DATE = CH.FORECAST_START                       # first month without actuals
+late = m["release"] < PLAN_DATE
 fig = go.Figure()
 fig.add_trace(go.Bar(x=m["release"], y=m["P50"], name="Expected demand (P50)", marker=dict(color=T.FORECAST),
                      hovertemplate="%{x}: %{y:,.0f} units<extra>expected</extra>"))
-fig.add_trace(go.Bar(x=m["release"], y=m["buffer"], name=f"Buffer to P{int(level * 100)}", marker=dict(color=T.SOFT),
-                     hovertemplate="%{x}: %{y:,.0f} units<extra>buffer</extra>"))
-fig.update_layout(barmode="stack", height=340, title=f"Purchase releases by month ({lead} months before delivery)",
+fig.add_trace(go.Bar(x=m["release"], y=m["buffer"], name=f"Buffer to P{int(level * 100)}",
+                     marker=dict(color=T.SOFT), hovertemplate="%{x}: %{y:,.0f} units<extra>buffer</extra>"))
+for i in np.flatnonzero(late):                      # amber frame = late release, expedite
+    fig.add_shape(type="rect", x0=i - 0.46, x1=i + 0.46, y0=0, y1=m["P50"].iloc[i] + m["buffer"].iloc[i],
+                  line=dict(color=T.AMBER, width=2.5), fillcolor="rgba(0,0,0,0)", layer="above")
+if late.any():
+    fig.add_annotation(x=(late.sum() - 1) / 2, y=(m["P50"] + m["buffer"])[late].max(), yshift=6,
+                       text="Overdue", showarrow=False, xanchor="center", yanchor="bottom",
+                       font=dict(size=11.5, color=T.INK))
+fig.update_layout(barmode="stack", height=360, title=f"Purchase releases by month ({lead} months before delivery)",
                   xaxis=dict(type="category", showspikes=False), legend=dict(traceorder="normal"), bargap=0.2)
 ui.chart(fig)
+if late.any():
+    n_late = int(late.sum())
+    ui.note(f"With a {lead}-month lead time, orders for the first {n_late} forecast month{'s' * (n_late > 1)} "
+            f"should already have been placed before the planning date "
+            f"({pd.Period(PLAN_DATE, 'M').strftime('%b %Y')}). Framed bars are late releases to expedite.")
 
 ui.section("Plan by SKU", "Units to release per month, largest SKUs first.")
 piv = s.pivot_table(index=["SKU_ID", "Product_Family"], columns="release", values="plan", aggfunc="sum").fillna(0)
 piv.insert(0, "total", piv.sum(axis=1))
 piv = piv.sort_values("total", ascending=False).head(int(top_n)).round(0).reset_index()
-st.dataframe(piv, hide_index=True, width="stretch", height=420,
+ui.table(piv, 12,
              column_config={"SKU_ID": st.column_config.TextColumn("SKU", pinned=True),
                             "Product_Family": st.column_config.TextColumn("family", pinned=True),
-                            "total": st.column_config.NumberColumn("total", format="%d", pinned=True),
-                            **{c: st.column_config.NumberColumn(c, format="%d") for c in piv.columns[3:]}})
+                            "total": st.column_config.NumberColumn("total", format="localized", pinned=True),
+                            **{c: st.column_config.NumberColumn(c, format="localized") for c in piv.columns[3:]}})
 st.download_button("Download the full plan (CSV)", s.to_csv(index=False).encode(), "procurement_plan.csv", "text/csv")
 ui.note("Plan = P50 × the chosen quantile of actual ÷ forecast at SKU × month level in the backtest, by forecast "
         "size (" + ", ".join(f"up to {u:,.0f} units: ×{v:.2f}" for u, v in zip(q["upper"][:-1], q[level][:-1]))

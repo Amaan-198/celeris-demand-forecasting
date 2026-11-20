@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+import charts as CH
 import data as D
 import theme as T
 import ui
@@ -64,7 +65,7 @@ with c2:
     fig = go.Figure(go.Bar(x=d["lag"], y=d["corr"],
                            marker=dict(color=[T.FORECAST if abs(c) > thr else T.SOFT for c in d["corr"]]),
                            hovertemplate="lag %{x} months: r = %{y:+.2f}<extra></extra>"))
-    fig.add_hrect(y0=-thr, y1=thr, fillcolor="#dfe4e2", opacity=0.6, line_width=0, layer="below")
+    fig.add_hrect(y0=-thr, y1=thr, fillcolor=T.RULE, opacity=0.55, line_width=0, layer="below")
     fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
     fig.update_layout(height=280, title=f"{fam} and {short[ind].lower()}: correlation by lag",
                       xaxis=dict(title="indicator leads by (months)", dtick=1, showspikes=False),
@@ -118,19 +119,23 @@ with c1:
                                  marker=dict(size=7, color=colr, line=dict(color="white", width=0.8)),
                                  customdata=evi["Date"],
                                  hovertemplate="%{customdata}: index %{x:.1f}, demand %{y:.2f}× Universal<extra>" + name + "</extra>"))
-    fig.update_layout(title="Demand relative to Universal parts vs EV adoption index", height=340,
+    fig.update_layout(title="Demand relative to Universal parts", height=340,
                       hovermode="closest", xaxis=dict(title="EV adoption index", showspikes=False),
-                      yaxis=dict(title="× Universal parts (series-normalised)", type="log"))
+                      yaxis=dict(title=None, type="log", tickvals=[0.4, 0.6, 0.8, 1, 1.25, 1.6],
+                                 ticktext=["0.4×", "0.6×", "0.8×", "1×", "1.25×", "1.6×"]))
     ui.chart(fig)
 with c2:
     m = D.macro()
-    fig = go.Figure(go.Scatter(x=pd.to_datetime(m["Date"]), y=m["EV_Adoption_Index"], mode="lines",
+    dates = pd.to_datetime(m["Date"])
+    fig = go.Figure(go.Scatter(x=dates, y=m["EV_Adoption_Index"], mode="lines",
                                line=dict(color=T.COLOR["EV"], width=2), name="EV adoption index",
-                               hovertemplate="%{x|%Y-%m}: %{y:.1f}<extra></extra>"))
-    fig.add_vrect(x0="2026-11-01", x1="2028-05-31", fillcolor="#e6ecf6", opacity=0.6, line_width=0, layer="below")
-    fig.add_annotation(x="2026-11-01", y=1, yref="paper", text="Forecast window", showarrow=False, xanchor="left",
-                       yanchor="top", xshift=4, font=dict(size=11, color=T.FORECAST))
-    fig.update_layout(title="EV adoption index (given through May 2028)", height=340)
+                               hovertemplate="%{x|%b %Y}: %{y:.1f}<extra></extra>"))
+    CH.add_projection_zone(fig, dates[dates >= "2026-11-01"], m["EV_Adoption_Index"].max() * 1.06,
+                           label="Given for the forecast window", label_inside=False)
+    CH.zone_to_back(fig)
+    fig.update_layout(title="EV adoption index", height=340, showlegend=False,
+                      yaxis=dict(rangemode="tozero"),
+                      xaxis=dict(type="date", range=[dates.min(), dates.max() + pd.DateOffset(days=20)]))
     ui.chart(fig)
 ui.note(f"Fitted effect per index point: EV parts {ec.get('EV', 0) * 100:+.1f}%, ICE parts {ec.get('ICE', 0) * 100:+.1f}%. "
         "The index flattens in the forecast window, so EV growth slows. Per-SKU trend lines, which would keep "
