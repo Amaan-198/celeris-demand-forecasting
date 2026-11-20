@@ -1,4 +1,4 @@
-# Celeris Demand Forecasting & Planning Control Tower
+# Celeris demand forecasting and planning
 
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028),
 built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, Phase 2.
