@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: celeris
+Version: 0.1.0
+Summary: Celeris demand forecasting & planning control tower (MKS hackathon)
+Requires-Python: >=3.12

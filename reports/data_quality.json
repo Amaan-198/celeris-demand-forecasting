@@ -1,0 +1,234 @@
+{
+  "generated": "2026-11-20 20:08:05",
+  "summary": {
+    "raw_train_rows": 248248,
+    "clean_train_rows": 244564,
+    "series": 3083
+  },
+  "issues": [
+    {
+      "file": "train.csv",
+      "issue": "raw rows",
+      "rows": 248248,
+      "action": "profiled",
+      "severity": "info"
+    },
+    {
+      "file": "train.csv",
+      "issue": "non-standard Date format",
+      "rows": 9967,
+      "action": "parsed to YYYY-MM",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Date year digit-swap typo (e.g. 2062 for 2026)",
+      "rows": 30,
+      "action": "swapped digits; confirmed by Load_Timestamp",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Year/Month disagree with Date",
+      "rows": 246,
+      "action": "re-derived from Date",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "duplicate Record_ID (reloaded rows)",
+      "rows": 3682,
+      "action": "kept latest Load_Timestamp",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "reloaded rows with revised Units_Sold",
+      "rows": 732,
+      "action": "latest load wins",
+      "severity": "info"
+    },
+    {
+      "file": "train.csv",
+      "issue": "inconsistent SKU_ID label",
+      "rows": 3683,
+      "action": "standardised",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "inconsistent Sales_Channel label",
+      "rows": 3683,
+      "action": "standardised",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "inconsistent Customer_Name label",
+      "rows": 2455,
+      "action": "standardised",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "inconsistent Region label",
+      "rows": 5912,
+      "action": "standardised",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "missing Region",
+      "rows": 942,
+      "action": "inferred for 940 rows from SKU+customer; rest dropped",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "missing Product_Family",
+      "rows": 1228,
+      "action": "filled from sku_master",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Business_Unit contradicts sku_master",
+      "rows": 524,
+      "action": "replaced by sku_master value",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "missing SKU_Description",
+      "rows": 982,
+      "action": "filled from sku_master",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Units_Sold thousands separator",
+      "rows": 44,
+      "action": "parsed",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Unit_Price_USD x100 (cents) unit error",
+      "rows": 614,
+      "action": "set to SKU-year list price",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Unit_Price_USD x10 unit error",
+      "rows": 385,
+      "action": "set to SKU-year list price",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Unit_Price_USD in wrong currency / off list price",
+      "rows": 498,
+      "action": "set to SKU-year list price",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Unit_Price_USD zero/missing on a non-zero sale",
+      "rows": 295,
+      "action": "set to SKU-year list price",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "negative Units_Sold (sign error; revenue also negative)",
+      "rows": 491,
+      "action": "absolute value",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Units_Sold placeholder '-'",
+      "rows": 217,
+      "action": "treated as missing",
+      "severity": "info"
+    },
+    {
+      "file": "train.csv",
+      "issue": "missing Units_Sold recovered from Revenue / price",
+      "rows": 2545,
+      "action": "units = revenue / list price",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "missing Units_Sold with zero revenue",
+      "rows": 619,
+      "action": "set to 0 (no order)",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "missing Units_Sold, not recoverable",
+      "rows": 380,
+      "action": "row treated as missing",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Units_Sold power-of-ten error (revenue consistent with list price)",
+      "rows": 756,
+      "action": "units = revenue / list price",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Revenue_USD power-of-ten error",
+      "rows": 422,
+      "action": "revenue recomputed",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "Revenue_USD does not reconcile (other)",
+      "rows": 948,
+      "action": "revenue recomputed",
+      "severity": "error"
+    },
+    {
+      "file": "train.csv",
+      "issue": "clean rows",
+      "rows": 244564,
+      "action": "one row per Date-SKU-Region",
+      "severity": "info"
+    },
+    {
+      "file": "macro_indicators.csv",
+      "issue": "duplicate month",
+      "rows": 1,
+      "action": "averaged",
+      "severity": "error"
+    },
+    {
+      "file": "macro_indicators.csv",
+      "issue": "ISM_Manufacturing_PMI scale error (x0.1)",
+      "rows": 1,
+      "action": "rescaled",
+      "severity": "error"
+    },
+    {
+      "file": "macro_indicators.csv",
+      "issue": "Auto_Production_YoY_Pct stored as fraction",
+      "rows": 12,
+      "action": "x100 to percent",
+      "severity": "error"
+    },
+    {
+      "file": "macro_indicators.csv",
+      "issue": "missing indicator values",
+      "rows": 5,
+      "action": "linear interpolation",
+      "severity": "error"
+    }
+  ]
+}
