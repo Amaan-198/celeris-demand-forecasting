@@ -12,11 +12,13 @@ from . import anomalies as AN
 from . import backtest as B
 from . import baselines as BL
 from . import clean as cl
+from . import insights as IN
 from . import config as C
 from . import panel as P
 from . import structural as S
-from .drivers import DriverConfig
+from .drivers import PRICE_INCREASE, DriverConfig
 from .intervals import IntervalModel
+from .ml import LGBMForecaster
 
 
 def read_raw(name: str) -> pd.DataFrame:
@@ -99,22 +101,69 @@ def stage_anomalies() -> None:
     print(summ.to_string())
 
 
+ENSEMBLE_W = 0.3   # weight of the LightGBM model (leave-one-origin-out choices: 0.2-0.4)
+
+
+def ensemble(structural: np.ndarray, ml: np.ndarray, keep_structural: np.ndarray | None = None,
+             w: float = ENSEMBLE_W) -> np.ndarray:
+    """Blend; rows where the structural model applies known-future knowledge (customer
+    events, launches without history, EOL phase-out) keep the structural forecast."""
+    f = (1 - w) * structural + w * ml
+    if keep_structural is not None:
+        f = np.where(keep_structural, structural, f)
+    return f
+
+
+def _loo_ensemble_wape(res: pd.DataFrame, grid=np.arange(0, 0.61, 0.05)) -> dict:
+    """Honest ensemble score: weight chosen on the other origins, scored on the held-out one."""
+    out, chosen = [], {}
+    for o in res["origin"].unique():
+        tr, te = res[res["origin"] != o], res[res["origin"] == o]
+        w = grid[np.argmin([B.wape(tr["truth"].values,
+                                   ensemble(tr["pred_structural"].values, tr["pred_lgbm"].values, w=w))
+                            for w in grid])]
+        chosen[o] = float(w)
+        out.append(ensemble(te["pred_structural"].values, te["pred_lgbm"].values, w=w))
+    f = np.concatenate(out)
+    y = np.concatenate([res.loc[res["origin"] == o, "truth"].values for o in res["origin"].unique()])
+    return {"wape": B.wape(y, f), "bias": B.bias(y, f), "chosen_w": chosen}
+
+
+def stage_insights() -> None:
+    """Features & drivers: feature table, intermittency, macro lead/lag, stability, EV."""
+    panel = pd.read_parquet(C.INTERIM / "panel.parquet")
+    macro = pd.read_parquet(C.PROCESSED / "macro_clean.parquet")
+    latent = pd.read_parquet(C.OUTPUTS / "anomalies" / "latent_demand.parquet")
+    res = IN.build(panel, latent, macro, C.OUTPUTS / "insights")
+    print("intermittency classes:", res["classes"])
+    b = res["best"].sort_values("corr", key=abs, ascending=False)
+    print(b.groupby("Product_Family").head(2).round(3).to_string(index=False))
+
+
 def stage_backtest() -> None:
-    """Rolling-origin backtest of the model and baselines -> outputs/backtest/."""
+    """Rolling-origin backtest of all models -> outputs/backtest/ (rows + metrics)."""
     panel, macro, sku, events = _load_model_inputs()
     res = B.run(make_model(macro, events, sku), panel, name="structural")
-    for name, fn in {"seasonal_naive": BL.seasonal_naive, "flat_mean_12": BL.flat_mean(12)}.items():
-        res[f"pred_{name}"] = B.run(fn, panel, name=name, verbose=False)["pred"].to_numpy()
+    res = res.rename(columns={"pred": "pred_structural"})
+    others = {"lgbm": LGBMForecaster(events, sku, macro),
+              "seasonal_naive": BL.seasonal_naive, "flat_mean_12": BL.flat_mean(12),
+              "croston": BL.croston("croston"), "sba": BL.croston("sba"), "tsb": BL.croston("tsb")}
+    for name, fn in others.items():
+        res[f"pred_{name}"] = B.run(fn, panel, name=name, verbose=name == "lgbm")["pred"].to_numpy()
+    res["pred"] = ensemble(res["pred_structural"].values, res["pred_lgbm"].values)
     out = C.OUTPUTS / "backtest"
     out.mkdir(parents=True, exist_ok=True)
     res.to_parquet(out / "rows.parquet", index=False)
-    metrics = {"origins": B.ORIGINS, "horizon": B.HORIZON,
-               "models": {"structural": _metrics(res, "pred"),
-                          "seasonal_naive": _metrics(res, "pred_seasonal_naive"),
-                          "flat_mean_12": _metrics(res, "pred_flat_mean_12")}}
+    models = {"ensemble (final)": "pred", "structural": "pred_structural",
+              **{n: f"pred_{n}" for n in others}}
+    metrics = {"origins": B.ORIGINS, "horizon": B.HORIZON, "ensemble_w": ENSEMBLE_W,
+               "ensemble_loo_origin": _loo_ensemble_wape(res),
+               "models": {m: _metrics(res, c) for m, c in models.items()}}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
     for m, v in metrics["models"].items():
-        print(f"  {m:15s} WAPE {v['wape']:.4f}  bias {v['bias']:+.4f}")
+        print(f"  {m:17s} WAPE {v['wape']:.4f}  bias {v['bias']:+.4f}")
+    print("  ensemble, weight chosen leave-one-origin-out:",
+          {k: round(v, 4) if isinstance(v, float) else v for k, v in metrics["ensemble_loo_origin"].items()})
 
 
 def stage_forecast() -> None:
@@ -124,28 +173,20 @@ def stage_forecast() -> None:
     keys = test[["SKU_ID", "Region", "Date", "Customer_Name"]].copy()
     keys["t"] = P.month_index(keys["Date"])
     fn = make_model(macro, events, sku)
-    pred = np.clip(fn(panel, keys), 0, None)   # holidays, ramp/cold start, EOL, events
-
-    sub = keys[["Date", "SKU_ID", "Region"]].assign(
-        Units_Sold_Forecast=np.round(pred).astype(int))
-    out = C.OUTPUTS / "submissions"
-    out.mkdir(parents=True, exist_ok=True)
-    sub.to_csv(out / "submission.csv", index=False)
+    pred_s = np.clip(fn(panel, keys), 0, None)   # holidays, ramp/cold start, EOL, events
+    pred_ml = np.clip(LGBMForecaster(events, sku, macro)(panel, keys), 0, None)
 
     # intervals from backtest errors (coverage checked out-of-sample on the last origin)
     bt = pd.read_parquet(C.OUTPUTS / "backtest" / "rows.parquet")
     last = bt["origin"].max()
     oos = IntervalModel.fit(bt[bt["origin"] < last]).coverage(bt[bt["origin"] == last])
     im = IntervalModel.fit(bt)
-    iv = im.apply(pred)
 
     cal = fn.calendar
     k = pd.MultiIndex.from_frame(keys[["SKU_ID", "Region"]])
     det = test[["Date", "SKU_ID", "Region", "Customer_Name", "Sales_Channel",
                 "Product_Family", "Business_Unit"]].copy()
     det["Powertrain"] = det["SKU_ID"].map(sku["Powertrain_Application"])
-    det[["P10", "P50", "P90"]] = iv[["P10", "P50", "P90"]].round(1).to_numpy()
-    det["Units_Sold_Forecast"] = sub["Units_Sold_Forecast"].to_numpy()
     det["regime"] = cal["regime"].reindex(k).fillna("new").to_numpy()
     det["lost_account"] = cal["lost"].reindex(k).fillna(False).astype(bool).to_numpy()
     det["new_series"] = ~k.isin(cal.index)
@@ -157,6 +198,36 @@ def stage_forecast() -> None:
     tw = fn.event_windows["temporary"]
     det["customer_event"] = [any(a <= t <= b for a, b in tw.get((c, r), []))
                              for c, r, t in zip(keys["Customer_Name"], keys["Region"], keys["t"])]
+    eol_t = P.month_index(eol.fillna("2100-01"))
+    keep = (det["customer_event"] | det["new_series"] | det["lost_account"]
+            | (eol.notna() & (eol_t - keys["t"] < 6))).to_numpy()
+    pred = ensemble(pred_s, pred_ml, keep)
+    sub = keys[["Date", "SKU_ID", "Region"]].assign(
+        Units_Sold_Forecast=np.round(pred).astype(int))
+    out = C.OUTPUTS / "submissions"
+    out.mkdir(parents=True, exist_ok=True)
+    sub.to_csv(out / "submission.csv", index=False)
+    iv = im.apply(pred)
+    det[["P10", "P50", "P90"]] = iv[["P10", "P50", "P90"]].round(1).to_numpy()
+    det["Units_Sold_Forecast"] = sub["Units_Sold_Forecast"].to_numpy()
+    # revenue: latest list price per SKU x announced 1-January increases (events calendar)
+    tr = pd.read_parquet(C.PROCESSED / "train_clean.parquet", columns=["Date", "SKU_ID", "Unit_Price_USD"])
+    lp = tr.dropna().sort_values("Date").groupby("SKU_ID").agg(price=("Unit_Price_USD", "median"),
+                                                                 yr=("Date", lambda d: int(d.max()[:4])))
+    lp["price"] = tr[tr["Date"].str[:4].astype(int) == tr["SKU_ID"].map(lp["yr"])]         .groupby("SKU_ID")["Unit_Price_USD"].median()
+    yr = det["Date"].str[:4].astype(int).to_numpy()
+    base_yr = det["SKU_ID"].map(lp["yr"]).fillna(yr.min()).astype(int).to_numpy()
+    factor = np.ones(len(det))
+    for y in range(int(base_yr.min()) + 1, int(yr.max()) + 1):
+        factor *= np.where((y > base_yr) & (y <= yr), 1 + PRICE_INCREASE.get(y, 0.0) / 100, 1.0)
+    price = det["SKU_ID"].map(lp["price"])
+    # launches without history: price of the replaced SKU
+    price = price.fillna(det["SKU_ID"].map(sku["Replaces_SKU"]).map(lp["price"]))
+    det["Unit_Price_USD"] = (price * factor).round(2)
+    det["Revenue_Forecast_USD"] = (det["Unit_Price_USD"] * pred).round(0)
+    det["structural"] = pred_s.round(1)
+    det["lgbm"] = pred_ml.round(1)
+    det["structural_only"] = keep
     fdir = C.OUTPUTS / "forecasts"
     fdir.mkdir(parents=True, exist_ok=True)
     det.to_csv(fdir / "forecast_detailed.csv", index=False)
@@ -179,6 +250,7 @@ def stage_forecast() -> None:
 
 
 STAGES = {"clean": stage_clean, "panel": stage_panel, "anomalies": stage_anomalies,
+          "insights": stage_insights,
           "backtest": stage_backtest,
           "forecast": stage_forecast}
 

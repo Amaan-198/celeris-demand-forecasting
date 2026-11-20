@@ -1,0 +1,137 @@
+# Celeris Demand Forecasting & Planning Control Tower
+
+Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028),
+built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, Phase 2.
+
+| | |
+|---|---|
+| **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
+| **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2 %**, bias −4 % · seasonal naive 38.3 % · 12-month mean 50.8 % · Croston/SBA/TSB ≈ 51 % |
+| **Ranges** | P10/P50/P90 per row (85 % of held-out actuals inside P10–P90) |
+| **Dashboard** | Streamlit, 12 pages: 5 required views + 7 optional views |
+
+---
+
+## 1. Quick start
+
+```bash
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt     # Windows (Linux/macOS: .venv/bin/pip)
+.venv/Scripts/pip install -e .
+
+# put the competition files in data/raw/ (train.csv, test.csv, macro_indicators.csv,
+# sku_master.csv, events_calendar.csv, inventory_stockouts.csv)
+
+.venv/Scripts/python -m celeris.pipeline          # all stages, ~10 min on a laptop
+.venv/Scripts/python -m pytest -q                 # tests
+.venv/Scripts/streamlit run dashboard/app.py      # dashboard at http://localhost:8501
+```
+
+Stages can be run on their own: `python -m celeris.pipeline clean panel anomalies insights backtest forecast`.
+
+| Stage | Output |
+|---|---|
+| `clean` | `data/processed/*.parquet`, `reports/data_quality.json` (machine-readable data-quality report) |
+| `panel` | `data/interim/panel.parquet` — complete series × month grid, ordering cycles |
+| `anomalies` | `outputs/anomalies/anomaly_register.csv`, de-lumped latent demand |
+| `insights` | `outputs/insights/` — feature table, intermittency classes, macro lead/lag, stability, EV shift |
+| `backtest` | `outputs/backtest/rows.parquet`, `metrics.json` — all models, 4 origins × 19 months |
+| `forecast` | submission, `outputs/forecasts/forecast_detailed.csv` (P10/P50/P90, revenue, flags), `model_card.json` |
+
+## 2. What is in the data (and what we did about it)
+
+**Errors (fixed)** — dates in 7 formats and a `2062` typo; 3,682 reloaded rows (latest load wins);
+~30 region spellings, SKU/customer/channel variants and customer-name typos; units with commas,
+placeholders, sign errors and ×10 errors; prices in cents / wrong currency; revenue that does not
+reconcile; macro values stored on the wrong scale. Every fix is counted in `reports/data_quality.json`
+and every affected row is flagged in the anomaly register.
+
+**Real events (modelled, not "cleaned away")** — the key to this data set is that *orders are not
+demand*:
+
+* **Ordering cycles.** Customers order monthly, every 2nd month, quarterly or 2-of-3 months, phase-locked
+  to the calendar, and switch cycles over time. A quarterly order is three months of demand in one lump.
+  We detect the cycle per series with a 9-state Viterbi pass.
+* **Holidays and shutdowns** — Lunar New Year and Ramadan (moving), NA July retooling, EU August.
+* **Pre-buying** before 1-January price increases, proportional to the size of the increase.
+* **Stockouts** — shipments understate demand; requested units are the truth (the file is incomplete:
+  suspected unlisted months are flagged).
+* **Lifecycle** — launch ramp-ups, phase-outs before EOL, successors via `Replaces_SKU`.
+* **Accounts** — lost accounts, customer switches, a strike, a capacity expansion, a new region (MEA).
+
+## 3. Model: "de-lump → forecast latent demand → re-render"
+
+1. **Order calendar** per series: cycle and phase, shutdown months, lost accounts.
+2. **De-lumping**: every order is spread over the months it covers → latent monthly demand.
+   Holiday months carry less weight (learned effect), shutdown months a learned carry-over.
+3. **Drivers** on latent demand: month-of-year season, pre-buy (scaled by the announced increase),
+   EV adoption (EV parts +4.9 % per index point, ICE −1.0 %), learned regional holiday effects
+   (LNY −0.76, Ramadan −0.31, NA July −0.20, EU August −0.47 log per month, +0.1 catch-up).
+4. **Level** per series: recency-weighted (half-life 12 months), one-off orders capped, re-estimated after
+   permanent breaks (e.g. Helios India second line).
+5. **Lifecycle & events**: learned launch ramp (≈40 % of mature level in months 0–2, mature after ~9),
+   learned EOL fade, zero after EOL; launches without history get the regional prior; customer events in
+   the window (Orion NA retooling 2027-07/08) get a factor learned from past events (≈0.14×).
+6. **Re-render**: latent demand is turned back into orders with each series' calendar.
+7. **Ensemble** with a global LightGBM model (direct multi-horizon, trained only on pseudo-origins before
+   each backtest origin): 0.7 × structural + 0.3 × LightGBM.
+8. **P10/P50/P90** from backtest error quantiles by forecast size; aggregate ranges come from the backtest
+   errors of the same aggregate (row quantiles do not add up). Point forecasts are bottom-up, so every
+   level of the hierarchy adds up.
+
+## 4. Validation
+
+* **Rolling origin**: origins 2022-10, 2023-10, 2024-10, 2025-10 (October like the real origin),
+  horizon 19 months, only information available at the origin. Ordering cycles are **re-estimated inside
+  each fold** (we found and fixed a leak: Viterbi is a smoother and looked ahead).
+* **Scored against unconstrained demand** (requested units where a stockout is listed).
+* **WAPE** (Σ|y−ŷ| / Σy) and **bias** (Σ(ŷ−y) / Σy), by family, region and horizon in the dashboard.
+* The ensemble weight was also chosen leave-one-origin-out (weights 0.2–0.4, WAPE 27.3 %).
+
+| Model | WAPE |
+|---|---|
+| Ensemble (final) | **27.2 %** |
+| Structural alone | 27.5 % |
+| Global LightGBM alone | 28.6 % |
+| Seasonal naive | 38.3 % |
+| TSB / SBA / Croston | 50.9 / 50.8 / 51.0 % |
+| 12-month mean | 50.8 % |
+
+Month-to-month demand noise is ≈0.33 in log terms (white noise), so ≈25 % WAPE is close to the floor.
+
+**Things we tried that did not work (measured):** per-SKU trend lines (WAPE 36–37 %), SKU-pooled shrunk
+trends (≥27.6 %), region × month seasonality (27.6 %), stepwise macro regressions per family (unstable),
+and even a *perfect* (oracle) family-level macro index — no gain. Lead/lag analysis shows why: the best
+lag changes between 2019–22 and 2023–26 for 93 % of family × indicator pairs. Macro indicators are
+therefore used for insight and what-if scenarios, not in the point forecast.
+
+## 5. Dashboard
+
+One Streamlit app, two parts with shared filters (family → SKU → region → channel → customer, cascading):
+
+* **Required**: Executive overview · Data health · Demand explorer · Anomaly monitor · Forecast & accuracy
+* **Optional**: Macro lead/lag heatmap & EV shift · What-if (PMI −3, EV index, price decision) ·
+  Procurement plan from P90 · Lifecycle (EOL & launches) · Stockouts & lost sales · Planner exceptions ·
+  Data download
+
+History and forecast share one timeline with the forecast window shaded. All numbers are read from the
+pipeline outputs.
+
+## 6. Repository layout
+
+```
+src/celeris/   clean.py  panel.py  structural.py  drivers.py  holidays.py  customer_events.py
+               ml.py  baselines.py  intervals.py  anomalies.py  insights.py  backtest.py  pipeline.py
+dashboard/     app.py  data.py  charts.py  theme.py  views/*.py
+tests/         unit tests (parsers, cycles, rendering, holidays, events)
+reports/       data_quality.json
+outputs/       submissions/submission.csv (committed), other outputs regenerated by the pipeline
+```
+
+## 7. Use of AI tools
+
+I used an AI coding assistant (Anthropic's Claude, via Claude Code) during this project: to speed up
+writing and refactoring code, run experiments, and draft documentation. Analysis decisions — what the data
+generator does, which ideas to keep or drop, and how to validate — were made by me and checked against
+the backtest; every module in this repository is something I can explain and defend. No external data
+was used.
