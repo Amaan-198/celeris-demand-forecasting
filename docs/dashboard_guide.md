@@ -251,8 +251,7 @@ them. Supply-constraint periods from the events calendar are grey bands with the
 (the 2021–22 semiconductor allocation for Electrical Assemblies dominates).
 
 **Shortfall by cause.** Lost (red) and back-ordered (light blue) units per recorded reason; hover gives
-the number of months. **Lost units by family.** Ranked grey bars. The note under both: the forecast
-window has no supply limits, so the forecast is unconstrained demand.
+the number of months. **Lost units by family.** Ranked grey bars.
 
 **Recorded stockout months** (largest shortfall first). Month, SKU, region, family, requested, carried
 in, shipped, back-ordered, lost, fill rate (grey bar; blank when nothing was requested), days out of
@@ -372,7 +371,8 @@ flat methods lose, why the blend, and where the noise floor is.
 - *WAPE by months ahead* (blue) and *Bias by months ahead* (graphite, zero line): error barely grows with
   the horizon; winter months carry the pre-buy swing (note below).
 
-**Backtest replay.** *Play* steps through the origins; the slider picks one. Each frame shows actual
+**Backtest replay** (heading: at how many origins the selected model beats repeating last year).
+*Play* steps through the origins; the slider picks one. Each frame shows actual
 demand (graphite), the forecast made at that origin (blue) and seasonal naive (grey dotted), with that
 origin's WAPE for both in the title.
 

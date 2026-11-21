@@ -32,8 +32,8 @@ ui.kpis(
 # ---------------------------------------------------------------- heatmap
 ui.section(
     "Lead/lag map",
-    f"Strongest correlation between the change in demand and the earlier change in the indicator, at a lead "
-    f"of 0–{MAX_LEAD} months (small figure). Longer leads on 12-month changes mostly echo the year before.",
+    f"Strongest correlation between the change in demand and the earlier change in the indicator; the small "
+    f"figure is the lead in months (0–{MAX_LEAD}). Longer leads mostly echo the year before.",
 )
 mode = st.segmented_control(
     "Change measured",
@@ -209,7 +209,8 @@ A stable link would sit on the dotted diagonal; <b>{p["same lag"].sum()}</b> do,
 # ---------------------------------------------------------------- EV
 ui.section(
     "EV parts grow in step with EV adoption; ICE parts lose ground more slowly",
-    "The model uses the given adoption index for the forecast window instead of extrapolating a trend.",
+    "The model follows the given index, which flattens in the forecast window, so EV growth slows instead of "
+    "compounding.",
 )
 card = D.model_card()
 ec = card.get("ev_coef_per_EVI_point", {})
@@ -273,7 +274,6 @@ with c2:
         xaxis=dict(type="date", range=[dates.min(), dates.max() + pd.DateOffset(days=20)]),
     )
     ui.chart(fig)
-ui.note("The index flattens in the forecast window, so EV growth slows instead of compounding.")
 ui.method(
     f"Fitted effect per index point: EV parts {ec.get('EV', 0) * 100:+.1f}%, ICE parts {ec.get('ICE', 0) * 100:+.1f}%. "
     "Per-SKU trend lines, which keep extrapolating, were tested and rejected (backtest WAPE 36–37%)."

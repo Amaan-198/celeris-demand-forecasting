@@ -78,8 +78,7 @@ items = [
     if x is not None
 ]
 if items:
-    scope = "the selected series" if any(D.active_filters().values()) else "all series"
-    ui.section("Key findings", f"Computed for {scope}; each links to its evidence.")
+    ui.section("Key findings")
     ui.findings(items)
 
 # ---------------------------------------------------------------- mix

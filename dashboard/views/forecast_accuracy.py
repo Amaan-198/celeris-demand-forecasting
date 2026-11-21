@@ -59,16 +59,12 @@ if len(bt):
 fig = CH.timeline(hm, fm, "units", height=380)
 CH.add_backtest_paths(fig, bt, anchor=hm.set_index("Date")["Demand"])
 ui.chart(fig)
-ui.note(
-    f"Dotted line: what the method forecast from each October origin ({SPAN}) for the next 12 months, "
-    f"drawn over what actually happened. Scores below use the full {HORIZON} months from each origin."
-)
+ui.note(f"Dotted: the forecasts made each October ({SPAN}), 12 months ahead. Scores below use all {HORIZON} months.")
 
 # ---------------------------------------------------------------- method
 ui.section(
     f"Validation: {N_WORD} October origins, {HORIZON} months ahead, nothing from the future",
-    f"From each origin ({SPAN}) the next {HORIZON} months are forecast with only what was known then, and scored "
-    "against requested demand."
+    "Scored against requested demand."
     + (f" The {ORIGINS[-1][:4]} origin has {LAST_H} months of actuals so far." if LAST_H < HORIZON else ""),
 )
 ui.method(
@@ -254,10 +250,17 @@ ui.note(
 )
 
 # ---------------------------------------------------------------- replay (animated)
+WHO = {"pred": "the final model", "pred_structural": "the structural model", "pred_lgbm": "LightGBM"}
+per_origin = bt.groupby("origin").apply(lambda d: wape(d.truth, d[model_col]) < wape(d.truth, d.pred_seasonal_naive))
 ui.section(
-    "Backtest replay",
-    "Press play to step through the four origins: what the model forecast at each origin (blue) "
-    "against what actually happened (grey) and the seasonal-naive benchmark (dotted).",
+    "Backtest replay"
+    if model_col == "pred_seasonal_naive"
+    else f"Backtest replay: {WHO[model_col]} beats repeating last year at "
+    + (
+        f"all {len(per_origin)} origins"
+        if per_origin.all()
+        else f"{int(per_origin.sum())} of {len(per_origin)} origins"
+    )
 )
 a = bt.groupby(["origin", "Date"])[["truth", model_col, "pred_seasonal_naive"]].sum().reset_index()
 a["x"] = a.groupby("origin").cumcount() + 1

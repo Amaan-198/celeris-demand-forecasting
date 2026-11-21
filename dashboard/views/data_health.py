@@ -97,8 +97,7 @@ ba = pd.DataFrame(
 )
 ui.section(
     f"Cleaning collapsed {ba['raw'].sum():,} distinct labels to {ba['clean'].sum():,}",
-    "Distinct values per field, raw and clean (log scale). Every extra value was a spelling, format or "
-    "typo variant of a real one.",
+    "Every extra value was a spelling, format or typo variant of a real one.",
 )
 c1, c2 = st.columns([2.2, 1], gap="large")
 with c1:
@@ -272,7 +271,4 @@ fig.update_layout(
     xaxis=dict(type="date", range=[dates.min(), dates.max() + pd.DateOffset(days=20)]),
 )
 ui.chart(fig)
-ui.note(
-    f"{len(diff)} corrected values for this indicator. Indicators are given for the forecast window "
-    "(hatched) and are used for scenarios, not in the point forecast."
-)
+ui.note(f"{len(diff)} corrected values for this indicator. Indicators drive scenarios, not the point forecast.")

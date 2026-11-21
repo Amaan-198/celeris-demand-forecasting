@@ -145,6 +145,7 @@ h3 { font-size: 1.12rem !important; font-weight: 600 !important; color: %(ink)s;
               letter-spacing: -0.005em; line-height: 1.15; }
 .hdr .sub { font-size: 0.95rem; color: %(ink2)s; margin-top: 0.3rem; max-width: 46rem; line-height: 1.5; }
 .lede { font-size: 0.9rem; color: %(ink2)s; margin: 0 0 0.7rem 0; line-height: 1.55; max-width: 46rem; }
+.after-h { height: 0.35rem; }  /* heading without a grey line: same gap below as with one */
 .note { font-size: 0.82rem; color: %(muted)s; line-height: 1.5; margin: 0.2rem 0 0 0; max-width: 52rem; }
 
 /* readout strip (title-block style): figures separated by rules, no boxes */

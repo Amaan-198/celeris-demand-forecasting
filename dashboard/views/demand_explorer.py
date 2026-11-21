@@ -43,7 +43,7 @@ ui.kpis(
 # ---------------------------------------------------------------- drill-down
 ui.section(
     "Where the volume is",
-    "Area is demand over the last 12 months. Click a family to open it; click the bar at the top to go back.",
+    "Area = demand over the last 12 months. Click a family to open it, the top bar to go back.",
 )
 level = st.segmented_control(
     "Break down by",
@@ -172,7 +172,7 @@ tab["cycle"] = tab["regime"].map(regime_name)
 monthly = (tab["cycle"] == "monthly").mean()
 ui.section(
     f"{1 - monthly:.0%} of series do not order every month",
-    "Detected ordering cycle, and intermittency class (Syntetos–Boylan, last 36 months).",
+    "Intermittency class: Syntetos–Boylan, last 36 months.",
 )
 c1, c2 = st.columns(2, gap="large")
 for col, by_, title, order in [

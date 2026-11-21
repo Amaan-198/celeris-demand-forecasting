@@ -36,11 +36,7 @@ ui.kpis(
 )
 
 # ---------------------------------------------------------------- series view
-ui.section(
-    "Flagged points on a series",
-    "Pick a series; the most eventful one is preselected. Hover a marker for its reason and action; "
-    "click a legend entry to hide that category.",
-)
+ui.section("Flagged points on a series")
 series_reg = reg.dropna(subset=["SKU_ID", "Region", "Date_From"])
 rank = (
     series_reg[series_reg["category"] != "data_error"].groupby(["SKU_ID", "Region"]).size().sort_values(ascending=False)
@@ -151,8 +147,7 @@ if len(facts):
 # ---------------------------------------------------------------- summary
 ui.section(
     f"{(reg['category'] == 'data_error').mean():.0%} of entries are data errors, fixed in cleaning",
-    f"Entries by type, the {TOP} largest per category. Data errors count one entry per fix; events one per "
-    "series-month or calendar event.",
+    "Data errors count one entry per fix; events one per series-month or calendar event.",
 )
 summ = (
     reg.assign(type=reg["type"].where(~reg["type"].str.startswith("event_"), "calendar event"))
@@ -197,7 +192,7 @@ fig.update_layout(
 ui.chart(fig)
 
 # ---------------------------------------------------------------- register
-ui.section("Anomaly register", "The full machine-readable register is outputs/anomalies/anomaly_register.csv.")
+ui.section("Anomaly register")
 scope = st.segmented_control(
     "Rows", ["This series", "Whole register"], default="This series", label_visibility="collapsed"
 )

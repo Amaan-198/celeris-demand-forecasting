@@ -36,7 +36,7 @@ m = s.groupby("Date")[["Requested_Units", "Shipped_Units", "Lost_Units", "Backor
 m["dt"] = pd.to_datetime(m["Date"])
 ui.section(
     f"Stockouts hid {s['Lost_Units'].sum() / req:.0%} of requested units; the forecast learns from requests",
-    "Months with a recorded stockout only. The shaded gap is demand the shipments do not show.",
+    "Months with a recorded stockout only.",
 )
 fig = go.Figure()
 fig.add_trace(
@@ -125,10 +125,6 @@ with c2:
             fam, "Lost units by family", text=[CH.fmt(v) for v in fam.sort_values()], hover="%{y}: %{x:,.0f} lost units"
         )
     )
-ui.note(
-    "The forecast window has no supply limits, so the forecast is unconstrained demand: what customers "
-    "will request, not what can be shipped."
-)
 
 ui.section("Recorded stockout months, largest shortfall first")
 tab = s.sort_values(["Lost_Units", "Backordered_Units", "Date"], ascending=[False, False, True]).drop(

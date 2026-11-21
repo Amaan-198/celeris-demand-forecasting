@@ -1,7 +1,6 @@
 import streamlit as st
 
 import data as D
-import ui
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
@@ -40,4 +39,3 @@ c1.markdown("**Data-quality report**  \n<span class='note'>data_quality.json</sp
 c2.download_button(
     "Download", D.A.path("dq_report").read_bytes(), "data_quality.json", "application/json", width="stretch"
 )
-ui.note("Everything here is written by python -m celeris.pipeline; nothing in the dashboard is typed in by hand.")

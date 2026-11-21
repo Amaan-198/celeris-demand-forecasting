@@ -38,10 +38,7 @@ ui.kpis(
     ]
 )
 
-ui.section(
-    "Predecessors fade before end of life while successors ramp up",
-    "Solid lines are history, dashed lines the forecast.",
-)
+ui.section("Predecessors fade before end of life while successors ramp up")
 lab = {
     i: f"{r.Replaces_SKU} → {r.SKU_ID}" + ("" if r.future else f" (launched {r.Launch_Date})")
     for i, r in enumerate(pairs.itertuples())
