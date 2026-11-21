@@ -145,8 +145,8 @@ units and rows with no region, and say what was done with each.
 
 **One record, before and after.** The picker lists the records that needed the most fixes (only records
 loaded once, so the before/after pair is unambiguous; the number of fixes is in brackets). The table
-shows each field raw and clean, with changed fields in bold; *What was fixed*, below it, names each fix in
-order.
+shows each field raw and clean, with changed fields in bold (a long value such as the SKU description
+scrolls sideways); *What was fixed* names each fix in order.
 
 **Macro indicators.** Pick an indicator: the clean monthly series (graphite line) and every raw value
 that was corrected (amber circles; hover shows raw → clean), for example growth rates stored as
