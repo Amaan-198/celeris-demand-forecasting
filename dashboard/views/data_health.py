@@ -201,22 +201,20 @@ if len(worst):
         .replace({"nan": "–", "None": "–"})
     )
     changed = cmp["raw extract"].str.strip() != cmp["clean"].str.strip()
-    c1, c2 = st.columns([1.5, 1], gap="large")
-    with c1:
-        ui.table(
-            cmp.style.apply(lambda r: ["font-weight: 600"] * len(r) if changed[r.name] else [""] * len(r), axis=1),
-            column_config={"field": st.column_config.TextColumn(width=130)},
-        )
-    with c2:
-        fixes = [S.describe_flag(c) for c in str(after["dq_flags"]).split(";") if c]
-        st.markdown(
-            "<div class='lede'><b>What was fixed</b></div>"
-            + "".join(
-                f"<div class='lede' style='margin:0 0 4px 0'>{i}. {t[0].upper() + t[1:]}</div>"
-                for i, t in enumerate(fixes, 1)
-            ),
-            unsafe_allow_html=True,
-        )
+    # full width: long values (SKU description) were cut off when the table shared the row with the fix list
+    ui.table(
+        cmp.style.apply(lambda r: ["font-weight: 600"] * len(r) if changed[r.name] else [""] * len(r), axis=1),
+        column_config={"field": st.column_config.TextColumn(width=130)},
+    )
+    fixes = [S.describe_flag(c) for c in str(after["dq_flags"]).split(";") if c]
+    st.markdown(
+        "<div class='lede' style='margin:0.6rem 0 0.7rem 0'><b>What was fixed</b></div>"
+        + "".join(
+            f"<div class='lede' style='margin:0 0 4px 0'>{i}. {t[0].upper() + t[1:]}</div>"
+            for i, t in enumerate(fixes, 1)
+        ),
+        unsafe_allow_html=True,
+    )
 
 # ---------------------------------------------------------------- macro
 ui.section("Macro indicators: clean series (line) and the raw values that were corrected (amber)")

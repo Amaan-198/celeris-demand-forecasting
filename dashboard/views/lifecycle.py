@@ -128,6 +128,10 @@ fig.update_layout(
     ),
 )
 ui.chart(fig)
+ui.note(
+    "A launch without history starts from the usual launch level in its region, not from its predecessor's "
+    "volume: successors are sold to different customers, and in testing the regional level gave half the error."
+)
 
 ui.section(
     "Launches start from the regional prior: error cut from 100% to 74%",

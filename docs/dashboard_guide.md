@@ -145,7 +145,8 @@ units and rows with no region, and say what was done with each.
 
 **One record, before and after.** The picker lists the records that needed the most fixes (only records
 loaded once, so the before/after pair is unambiguous; the number of fixes is in brackets). The table
-shows each field raw and clean, with changed fields in bold; *What was fixed* names each fix in order.
+shows each field raw and clean, with changed fields in bold; *What was fixed*, below it, names each fix in
+order.
 
 **Macro indicators.** Pick an indicator: the clean monthly series (graphite line) and every raw value
 that was corrected (amber circles; hover shows raw → clean), for example growth rates stored as
@@ -401,7 +402,9 @@ month over all regions: predecessor in orange, successor in green, solid for his
 forecast. The dashed line starts at the last actual month and is drawn only while the SKU is on sale.
 Dotted vertical lines mark the successor's launch and the predecessor's end of life, each labelled with
 its month (the earlier event's label to the left of its line, the later one's to the right). The window
-is hatched.
+is hatched. The note below explains why a successor without history starts well below its predecessor:
+it starts from the usual launch level in its region, which tested more accurate than the predecessor's
+volume.
 
 **Launches start from the regional prior** (heading: the launch error test result).
 
