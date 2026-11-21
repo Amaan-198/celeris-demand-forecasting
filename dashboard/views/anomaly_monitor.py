@@ -12,17 +12,22 @@ h = D.apply(D.history())
 
 CAT = {
     "data_error": ("Data error, fixed", T.STATUS["critical"], "x"),
-    "real_event": ("Real event, modelled", T.FORECAST, "circle"),
+    "real_event": ("Real event, modelled", T.SERIES[2], "circle"),
     "statistical": ("Outlier, kept", T.AMBER, "diamond"),
     "master_data": ("Master-data conflict", T.SERIES[6], "square"),
 }
 NICE = lambda t: t.replace("_", " ")  # noqa: E731
+KEY = ["SKU_ID", "Region"]
+TOP = 5  # types shown per category in the summary; the rest are folded into "other"
 
+fixed_rows = (
+    reg[reg["category"] == "data_error"].dropna(subset=["Date_From"]).drop_duplicates(["Date_From", *KEY]).shape[0]
+)
 ui.kpis(
     [
-        (CAT[c][0], f"{(reg['category'] == c).sum():,}", sub, c == "real_event")
+        (CAT[c][0], f"{(reg['category'] == c).sum():,}", sub)
         for c, sub in [
-            ("data_error", "rows corrected in cleaning"),
+            ("data_error", f"register entries, on {fixed_rows:,} rows"),
             ("real_event", "stockouts, cycle changes, one-offs, events"),
             ("statistical", "unusual but no error evidence"),
             ("master_data", "SKU master contradicts transactions"),
@@ -123,8 +128,9 @@ if len(facts):
 
 # ---------------------------------------------------------------- summary
 ui.section(
-    "What was flagged",
-    "Entries by type. Data errors are counted per corrected row; events per series-month or per calendar event.",
+    f"{(reg['category'] == 'data_error').mean():.0%} of entries are data errors, fixed in cleaning",
+    f"Entries by type, the {TOP} largest per category. Data errors count one entry per fix; events one per "
+    "series-month or calendar event.",
 )
 summ = (
     reg.assign(type=reg["type"].where(~reg["type"].str.startswith("event_"), "calendar event"))
@@ -132,8 +138,15 @@ summ = (
     .size()
     .rename("n")
     .reset_index()
+    .sort_values("n", ascending=False)
 )
-summ = summ.sort_values(["category", "n"], ascending=[False, True])
+pos = summ.groupby("category").cumcount()
+rest = summ[pos >= TOP].groupby("category").agg(n=("n", "sum"), k=("type", "size")).reset_index()
+OTHER = {"data_error": "other data errors", "real_event": "other events"}
+rest["type"] = [f"{OTHER.get(c, 'other')} ({k} types)" for c, k in zip(rest["category"], rest["k"])]
+summ = pd.concat([summ[pos < TOP], rest[["category", "type", "n"]]])
+summ["other"] = summ["type"].str.startswith("other ")
+summ = summ.sort_values(["category", "other", "n"], ascending=[False, False, True])
 fig = go.Figure()
 for c in ["data_error", "real_event", "statistical", "master_data"]:
     d = summ[summ["category"] == c]
@@ -185,33 +198,38 @@ cols = [
     "action",
     "file",
 ]
-tab = (
-    view[cols]
-    .head(5000)
-    .assign(
-        category=lambda d: d["category"].map(lambda c: CAT.get(c, (c,))[0]),
-        type=lambda d: d["type"].map(NICE),
-        observed=lambda d: pd.to_numeric(d["observed"], errors="coerce"),
-        expected=lambda d: pd.to_numeric(d["expected"], errors="coerce"),
-    )
+tab = view[cols].head(5000)
+tab = ui.drop_empty(tab).assign(
+    category=lambda d: d["category"].map(lambda c: CAT.get(c, (c,))[0]),
+    type=lambda d: d["type"].map(NICE),
 )
+for c in ("observed", "expected"):
+    if c in tab:
+        tab[c] = ui.num_text(tab[c])
+if "Date_To" in tab and (tab["Date_To"] == tab["Date_From"]).all():
+    tab = tab.drop(columns="Date_To")
+right = st.column_config.TextColumn(alignment="right", width=80)
 ui.table(
     ui.dashes(tab),
     12,
     column_config={
-        "anomaly_id": "id",
-        "observed": st.column_config.NumberColumn(format="%.0f"),
-        "expected": st.column_config.NumberColumn(format="%.0f"),
-        "Date_From": "from",
-        "Date_To": "to",
-        "SKU_ID": "SKU",
+        "anomaly_id": st.column_config.TextColumn("id", width=90),
+        "category": st.column_config.TextColumn(width=130),
+        "type": st.column_config.TextColumn(width=120),
+        "observed": right,
+        "expected": right,
+        "Date_From": st.column_config.TextColumn("from" if "Date_To" in tab else "month", width=70),
+        "Date_To": st.column_config.TextColumn("to", width=70),
+        "SKU_ID": st.column_config.TextColumn("SKU", width=75),
         "Region": "region",
         "Customer_Name": "customer",
-        "reason": st.column_config.TextColumn("reason", width="large"),
-        "action": st.column_config.TextColumn("action", width="medium"),
+        "reason": st.column_config.TextColumn("reason", width=420),
+        "action": st.column_config.TextColumn("action", width=260),
+        "file": st.column_config.TextColumn("file", width=110),
     },
 )
 ui.note(
     f"{len(view):,} entries"
     + (" (first 5,000 shown; download the full file on the Data download page)." if len(view) > 5000 else ".")
+    + " Columns with no values for these entries are hidden."
 )

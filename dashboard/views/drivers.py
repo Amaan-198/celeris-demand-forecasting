@@ -7,6 +7,7 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.analysis.insights import MAX_LEAD
 
 stb = D.insights("leadlag_stability.csv")
 p = stb.pivot_table(index=["Product_Family", "indicator"], columns="period", values=["lag", "corr"])
@@ -18,24 +19,21 @@ evi = D.insights("ev_index.csv")
 r_ev = np.corrcoef(evi["EV_vs_Universal"], evi["EV_Adoption_Index"])[0, 1]
 r_ice = np.corrcoef(evi["ICE_vs_Universal"], evi["EV_Adoption_Index"])[0, 1]
 mom = D.insights("leadlag_mom.csv")
+mom = mom[mom["lag"] <= MAX_LEAD]
 ui.kpis(
     [
-        ("EV parts vs EV adoption index", f"r = {r_ev:.3f}", f"monthly, 2021 onwards; ICE parts r = {r_ice:.3f}", True),
-        (
-            "Best lag unchanged between periods",
-            f"{p['same lag'].mean():.0%}",
-            "of family × indicator pairs, 2019–22 vs 2023–26",
-        ),
-        ("Correlation sign flips", f"{p['sign flips'].mean():.0%}", "of pairs between the two periods"),
-        ("Strongest month-to-month link", f"|r| = {mom['corr'].abs().max():.2f}", "after 2022, any family and lag"),
+        ("EV parts vs EV adoption index", f"r = {r_ev:.3f}", f"monthly since 2021; ICE parts r = {r_ice:.3f}"),
+        ("Lead time unchanged", f"{p['same lag'].sum()} of {len(p)}", "pairs, 2019–22 vs 2023–26"),
+        ("Direction reverses", f"{p['sign flips'].sum()} of {len(p)}", "pairs, 2019–22 vs 2023–26"),
+        ("Monthly demand changes explained", f"≤ {mom['corr'].abs().max() ** 2:.0%}", "by any indicator, since 2022"),
     ]
 )
 
 # ---------------------------------------------------------------- heatmap
 ui.section(
     "Lead/lag map",
-    "For each family and indicator, the strongest correlation between the change in demand "
-    "and the earlier change in the indicator, and the lag (months) at which it occurs.",
+    f"Strongest correlation between the change in demand and the earlier change in the indicator, at a lead "
+    f"of 0–{MAX_LEAD} months (small figure). Longer leads on 12-month changes mostly echo the year before.",
 )
 mode = st.segmented_control(
     "Change measured",
@@ -44,7 +42,8 @@ mode = st.segmented_control(
     label_visibility="collapsed",
 )
 ll = D.insights("leadlag_mom.csv" if mode and mode.startswith("Month") else "leadlag.csv")
-best = ll.loc[ll.groupby(["Product_Family", "indicator"])["corr"].apply(lambda s: s.abs().idxmax()).values]
+lead = ll[ll["lag"] <= MAX_LEAD]
+best = lead.loc[lead.groupby(["Product_Family", "indicator"])["corr"].apply(lambda s: s.abs().idxmax()).values]
 corr = best.pivot(index="Product_Family", columns="indicator", values="corr")
 lag = best.pivot(index="Product_Family", columns="indicator", values="lag")
 short = {
@@ -93,8 +92,9 @@ with c1:
     fam = st.selectbox("Family", sorted(ll["Product_Family"].unique()))
     ind = st.selectbox("Indicator", list(short), index=4, format_func=short.get)
     st.markdown(
-        "<div class='lede' style='margin-top:0.8rem'>Bars are correlations at each lag; the shaded band "
-        "is the range a pure-noise series would produce (±2/√n).</div>",
+        "<div class='lede' style='margin-top:0.8rem'>Bars are correlations at each lag; the grey band "
+        f"is what pure noise would produce (±2/√n). Leads beyond {MAX_LEAD} months (hatched) mostly mirror "
+        "last year's change and are not used.</div>",
         unsafe_allow_html=True,
     )
 with c2:
@@ -105,11 +105,39 @@ with c2:
         go.Bar(
             x=d["lag"],
             y=d["corr"],
-            marker=dict(color=[T.FORECAST if abs(c) > thr else T.SOFT for c in d["corr"]]),
+            marker=dict(
+                color=[
+                    (T.INK if abs(c) > thr else T.AXIS) if lg <= MAX_LEAD else T.RULE
+                    for c, lg in zip(d["corr"], d["lag"])
+                ]
+            ),
             hovertemplate="lag %{x} months: r = %{y:+.2f}<extra></extra>",
         )
     )
     fig.add_hrect(y0=-thr, y1=thr, fillcolor=T.RULE, opacity=0.55, line_width=0, layer="below")
+    if len(d) and d["lag"].max() > MAX_LEAD:  # hatched: base-effect leads, not used
+        far = np.arange(MAX_LEAD + 1, int(d["lag"].max()) + 1)
+        fig.add_trace(
+            go.Bar(
+                x=far,
+                y=[2] * len(far),
+                base=-1,
+                width=1,
+                marker=dict(color="rgba(0,0,0,0)", line=dict(width=0), pattern=dict(shape="/", fgcolor=T.RULE, size=7)),
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+        fig.add_annotation(
+            x=(far[0] + far[-1]) / 2,
+            y=1,
+            text="base effect",
+            showarrow=False,
+            yanchor="top",
+            font=dict(size=11, color=T.MUTED),
+        )
+        fig.data = fig.data[-1:] + fig.data[:-1]  # hatch behind the bars
+        fig.update_layout(barmode="overlay")
     fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
     fig.update_layout(
         height=280,
@@ -117,17 +145,15 @@ with c2:
         xaxis=dict(title="indicator leads by (months)", dtick=1, showspikes=False),
         yaxis=dict(range=[-1, 1]),
         hovermode="closest",
+        showlegend=False,
     )
     ui.chart(fig)
 
 # ---------------------------------------------------------------- stability
 ui.section(
-    "Does the lag structure hold over time?",
-    "No. Splitting the history in two, the best lag changes for almost every pair and signs flip. The strong "
-    "year-over-year correlations come from one shared cycle — the 2020 collapse and 2021 rebound — that moves "
-    "every indicator and every family together. In the backtest, even a perfect family-level macro index "
-    "(oracle) did not reduce error, so indicators are kept out of the point forecast. Scenarios use them as a "
-    "range: one estimate from each half of the history.",
+    f"Macro lead times don't hold: only {p['same lag'].sum()} of {len(p)} pairs keep their lag",
+    "The strong links come from one shared shock, the 2020 collapse and 2021 rebound. Even a perfect family "
+    "index did not reduce backtest error, so indicators stay out of the forecast and drive scenarios only.",
 )
 fig = go.Figure()
 x0, x1 = p["lag 2019-2022"], p["lag 2023-2026"]
@@ -154,8 +180,8 @@ fig.add_trace(
 )
 fig.add_trace(
     go.Scatter(
-        x=[-0.5, 12.5],
-        y=[-0.5, 12.5],
+        x=[-0.5, MAX_LEAD + 0.5],
+        y=[-0.5, MAX_LEAD + 0.5],
         mode="lines",
         line=dict(color=T.INK2, dash="dot", width=1),
         hoverinfo="skip",
@@ -163,8 +189,8 @@ fig.add_trace(
     )
 )
 fig.add_annotation(
-    x=6.4,
-    y=6.0,
+    x=MAX_LEAD * 0.55,
+    y=MAX_LEAD * 0.5,
     text="same lag in both periods",
     showarrow=False,
     textangle=-38,
@@ -174,26 +200,24 @@ fig.add_annotation(
 fig.update_layout(
     height=420,
     hovermode="closest",
-    xaxis=dict(title="best lag 2019–2022 (months)", range=[-0.8, 12.8], dtick=2, showspikes=False),
-    yaxis=dict(title="best lag 2023–2026 (months)", range=[-0.8, 12.8], dtick=2),
+    xaxis=dict(title="best lead 2019–2022 (months)", range=[-0.8, MAX_LEAD + 0.8], dtick=1, showspikes=False),
+    yaxis=dict(title="best lead 2023–2026 (months)", range=[-0.8, MAX_LEAD + 0.8], dtick=1),
 )
 c1, c2 = st.columns([1.3, 1], gap="large")
 with c1:
     ui.chart(fig)
 with c2:
     st.markdown(
-        f"""<div class='lede' style='margin-top:1.2rem'>Each dot is one family × indicator pair (56).
-If the lead/lag structure were stable, dots would sit on the dotted diagonal. Only
-<b>{p["same lag"].sum()}</b> do. Hollow dots also change the <b>sign</b> of the relationship
-({p["sign flips"].sum()} pairs).</div>""",
+        f"""<div class='lede' style='margin-top:1.2rem'>Each dot is one family × indicator pair ({len(p)}).
+A stable link would sit on the dotted diagonal; <b>{p["same lag"].sum()}</b> do, little more than the
+1 in {MAX_LEAD + 1} expected by chance. Hollow dots also reverse direction ({p["sign flips"].sum()} pairs).</div>""",
         unsafe_allow_html=True,
     )
     st.page_link("views/what_if.py", label="See a PMI shock as a range", icon=":material/tune:")
 
 # ---------------------------------------------------------------- EV
 ui.section(
-    "The shift to electric vehicles",
-    "EV parts gain on Universal parts in step with EV adoption, and ICE parts lose ground more slowly. "
+    "EV parts grow in step with EV adoption; ICE parts lose ground more slowly",
     "The model uses the given adoption index for the forecast window instead of extrapolating a trend.",
 )
 card = D.model_card()
@@ -258,8 +282,8 @@ with c2:
         xaxis=dict(type="date", range=[dates.min(), dates.max() + pd.DateOffset(days=20)]),
     )
     ui.chart(fig)
-ui.note(
+ui.note("The index flattens in the forecast window, so EV growth slows instead of compounding.")
+ui.method(
     f"Fitted effect per index point: EV parts {ec.get('EV', 0) * 100:+.1f}%, ICE parts {ec.get('ICE', 0) * 100:+.1f}%. "
-    "The index flattens in the forecast window, so EV growth slows. Per-SKU trend lines, which would keep "
-    "extrapolating, were tested and rejected (WAPE 36–37%)."
+    "Per-SKU trend lines, which keep extrapolating, were tested and rejected (backtest WAPE 36–37%)."
 )

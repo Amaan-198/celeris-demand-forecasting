@@ -21,8 +21,8 @@ KEY = ["SKU_ID", "Region"]
 
 @dataclass(frozen=True)
 class Finding:
-    figure: str  # headline figure, e.g. '182k units'
-    text: str  # one sentence
+    figure: str  # bold claim, e.g. '182k fewer units of error a year'
+    text: str  # the clause that completes the sentence (starts lower-case or with punctuation)
     page: str  # dashboard page (url path) with the evidence
 
 
@@ -39,8 +39,9 @@ def _k(x: float) -> str:
     )
 
 
-def error_avoided(bt: pd.DataFrame, price: float) -> Finding | None:
-    """Units of forecast error avoided per year versus the seasonal-naive benchmark."""
+def error_avoided(bt: pd.DataFrame) -> Finding | None:
+    """Units of forecast error avoided per year versus the seasonal-naive benchmark. Reported in
+    units only: forecast error is not lost revenue, so it is not priced."""
     if bt.empty:
         return None
     e = bt.assign(ours=(bt["truth"] - bt["pred"]).abs(), naive=(bt["truth"] - bt["pred_seasonal_naive"]).abs())
@@ -48,11 +49,10 @@ def error_avoided(bt: pd.DataFrame, price: float) -> Finding | None:
     saved = (m["naive"] - m["ours"]) * 12
     if saved <= 0:
         return None
-    value = f", worth about ${saved * price / 1e6:,.0f}M at list price" if price > 0 else ""
     return Finding(
-        f"{_k(saved)} units a year",
-        f"Less forecast error than repeating last year's orders{value} (backtest WAPE "
-        f"{wape(bt['truth'], bt['pred']):.1%} against {wape(bt['truth'], bt['pred_seasonal_naive']):.1%}).",
+        f"{_k(saved)} fewer units of error a year",
+        f"than repeating last year's orders (backtest WAPE {wape(bt['truth'], bt['pred']):.1%} against "
+        f"{wape(bt['truth'], bt['pred_seasonal_naive']):.1%}).",
         "forecast_accuracy",
     )
 
@@ -66,8 +66,7 @@ def prebuy(prebuy_log_per_pct: dict, w: Window) -> Finding | None:
     dec, jn = (np.exp(prebuy_log_per_pct[m] * pct) - 1 for m in ("Dec", "Jan"))
     return Finding(
         f"{jn:+.0%} in January {jan.year}",
-        f"Orders drop after the {pct:.1f}% price increase on 1 January, once customers have bought "
-        f"ahead in December ({dec:+.0%}). Plan supply for the swing, not the average.",
+        f"after the {pct:.1f}% price increase, following a {dec:+.0%} pre-buy in December: plan for the swing.",
         "what_if",
     )
 
@@ -79,11 +78,10 @@ def ev_shift(history: pd.DataFrame, forecast: pd.DataFrame, w: Window) -> Findin
     if "EV" not in h.index or "EV" not in f.index or h["EV"] <= 0:
         return None
     ev = f["EV"] / h["EV"] - 1
-    ice = f", ICE parts {f['ICE'] / h['ICE'] - 1:+.0%}" if "ICE" in h.index and h["ICE"] > 0 else ""
+    ice = f" (ICE {f['ICE'] / h['ICE'] - 1:+.0%})" if "ICE" in h.index and h["ICE"] > 0 else ""
     return Finding(
-        f"{ev:+.0%} EV parts",
-        f"Monthly demand for EV-only parts against the last 12 months{ice}. Growth tracks the EV "
-        "adoption index, which levels off in the forecast window, so it slows.",
+        f"{ev:+.0%} EV parts{ice}",
+        "in monthly demand against the last 12 months; growth slows as EV adoption levels off.",
         "drivers",
     )
 
@@ -108,11 +106,10 @@ def customer_events(forecast: pd.DataFrame, events: pd.DataFrame) -> Finding | N
         else pd.Period(months[0], "M").strftime(" %Y")
     )
     desc = events[events["Scope_Value"].astype(str).str.startswith(cust)]["Description"]
-    what = desc.iloc[0] if len(desc) else f"Customer event at {cust} ({region})"
+    what = desc.iloc[0] if len(desc) else f"customer event at {cust} ({region})"
     return Finding(
         f"{change:+.0%} {cust.split()[0]}, {when}",
-        f"{what}: about {_k(lost_units)} fewer units across {len(during)} series, scaled by how past "
-        "customer events played out.",
+        f": {what[0].lower() + what[1:]}, about {_k(lost_units)} fewer units across {len(during)} series.",
         "exceptions",
     )
 
@@ -125,8 +122,8 @@ def hidden_demand(stockouts: pd.DataFrame) -> Finding | None:
     top = stockouts.groupby("Reason")["Lost_Units"].sum().idxmax()
     return Finding(
         f"{_k(lost)} units",
-        f"Asked for but never shipped ({lost / asked:.0%} of requests in stockout months), mostly "
-        f"during {top.lower()}. The forecast is trained on requests, not shipments.",
+        f"asked for but never shipped ({lost / asked:.0%} of requests in stockout months, mostly "
+        f"{top.lower()}); the forecast learns from requests.",
         "stockouts",
     )
 
@@ -135,8 +132,7 @@ def review_list(n_series: int, n_total: int, at_stake: float) -> Finding | None:
     if n_series == 0:
         return None
     return Finding(
-        f"{n_series} series to review",
-        f"Of {n_total:,}, these rest on a judgement or move sharply against recent demand (lost "
-        f"accounts, launches, end of life, events): about {_k(at_stake)} units at stake.",
+        f"{n_series} of {n_total:,} series to review",
+        f": they rest on a judgement or move sharply, about {_k(at_stake)} units at stake.",
         "exceptions",
     )

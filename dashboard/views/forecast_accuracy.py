@@ -39,12 +39,12 @@ if len(bt):
     ui.kpis(
         [
             ("Backtest error (WAPE)", f"{w * 100:.1f}%", f"{(1 - w / wn) * 100:.0f}% lower than seasonal naive", True),
-            ("Bias", f"{b * 100:+.1f}%", "forecast below actuals on average" if b < 0 else "forecast above actuals"),
+            ("Bias", f"{b * 100:+.1f}%", "below actuals on average" if b < 0 else "above actuals on average"),
             ("Rows scored", f"{len(bt):,}", "4 origins × up to 19 months"),
             (
-                "WAPE, blend weight chosen out of sample",
+                "WAPE, blend weight out of sample",
                 f"{loo.get('wape', float('nan')) * 100:.1f}%",
-                "each origin scored with a weight picked on the other three",
+                "weight picked on the other three origins",
             ),
         ]
     )
@@ -58,11 +58,14 @@ ui.note(
 
 # ---------------------------------------------------------------- method
 ui.section(
-    "Validation design",
-    "Four forecast origins, each in October like the real one (2022, 2023, 2024, 2025). From each, "
-    "the next 19 months are forecast using only information available at that date — ordering "
-    "cycles are re-estimated inside every fold — and scored against unconstrained demand. "
-    "WAPE = Σ|actual − forecast| ÷ Σ actual.",
+    "Validation: four October origins, 19 months ahead, nothing from the future",
+    "From each origin (2022–2025) the next 19 months are forecast with only what was known then, and scored "
+    "against requested demand. The 2025 origin has 12 months of actuals so far.",
+)
+ui.method(
+    "WAPE = Σ|actual − forecast| ÷ Σ actual; bias = Σ(forecast − actual) ÷ Σ actual, over all scored rows. "
+    "Ordering cycles, levels, holiday and lifecycle effects and the LightGBM model are all re-fitted inside "
+    "each fold; truth is requested units where a stockout was recorded."
 )
 
 if bt.empty:
@@ -101,14 +104,11 @@ with c2:
     st.markdown(
         f"""
 <div class='lede' style='margin-top:0.6rem'>
-<b>Why flat methods lose.</b> A quarterly buyer orders 0, 0, then three months at once. A 12-month mean
-or Croston forecast spreads that evenly and is wrong every month; the structural model places the order
-in the right month.<br><br>
-<b>Why the blend.</b> The structural model carries the business knowledge (cycles, holidays, launches,
-events); LightGBM learns residual patterns across all series. Blending them
-{wt["structural"]:.0%} / {wt["lgbm"]:.0%} beats both.<br><br>
-<b>How good can it get?</b> Month-to-month noise in a single series is about ±33%, so a WAPE near 25%
-is close to the floor at SKU × region × month.
+<b>Flat methods lose</b> because they spread a quarterly order over every month; the structural model
+puts it in the order month.<br><br>
+<b>The blend</b> ({wt["structural"]:.0%} structural, {wt["lgbm"]:.0%} LightGBM) beats both: business rules
+plus patterns learned across all series.<br><br>
+<b>The floor</b> is near 25%: a single series moves about ±33% month to month at random.
 </div>""",
         unsafe_allow_html=True,
     )
@@ -192,7 +192,18 @@ c1, c2 = st.columns(2, gap="medium")
 with c1:
     ui.chart(wape_bias(by("Product_Family"), "Product_Family", "By product family"))
 with c2:
-    ui.chart(wape_bias(by("Region"), "Region", "By region"))
+    reg_ = by("Region")
+    ui.chart(wape_bias(reg_, "Region", "By region"))
+    MEA = "Middle East & Africa"  # the region entered most recently (first sales in 2022)
+    if (reg_["Region"] == MEA).any() and reg_["Region"].nunique() > 1:
+        ob = bt[bt["Region"] == MEA].groupby("origin").apply(lambda d: bias(d.truth, d[model_col]))
+        opened = pd.Period(h.loc[h["Region"] == MEA, "Date"].min(), "M").strftime("%b %Y")
+        st.markdown(
+            "<div class='note' style='margin-bottom:1.6rem'>"
+            + f"{MEA} opened in {opened} and was still ramping up at the early origins: bias "
+            f"{ob.iloc[0]:+.0%} from {ob.index[0]}, {ob.iloc[-1]:+.0%} from {ob.index[-1]}." + "</div>",
+            unsafe_allow_html=True,
+        )
 d = by("h")
 c1, c2 = st.columns(2, gap="medium")
 for col, y, title, color, fmt_ in [
@@ -365,12 +376,6 @@ fig.update_layout(
 ui.chart(fig, key="replay")
 
 # ---------------------------------------------------------------- hierarchy coherence
-ui.section(
-    "Forecasts add up across the hierarchy",
-    "Forecasts are made bottom-up per SKU × region × month, so every aggregate is exactly the sum "
-    "of its parts. Ranges are not summed — a sum of P90s is far too wide; aggregate P10/P90 come "
-    "from the backtest errors of the same aggregate.",
-)
 tot = f["P50"].sum()
 lv = {"Submission rows (SKU × region × month)": tot}
 for c, n in [
@@ -384,10 +389,16 @@ for c, n in [
 chk = pd.DataFrame({"level": list(lv), "forecast units (P50)": list(lv.values())})
 diff = chk["forecast units (P50)"] - tot
 chk["difference"] = np.where(diff.abs() < 0.5, 0, diff.round()).astype(int)
-ui.table(
-    chk.round({"forecast units (P50)": 0}),
-    column_config={
-        "forecast units (P50)": st.column_config.NumberColumn(format="localized"),
-        "difference": st.column_config.NumberColumn("difference (units)", format="%d"),
-    },
+ui.section(
+    f"Forecasts add up: every level sums to {tot:,.0f} units, largest difference {chk['difference'].abs().max():,}",
+    "Forecasts are made bottom-up per SKU × region × month. Ranges are not summed (a sum of P90s is far too "
+    "wide): aggregate P10/P90 come from the backtest errors of the same aggregate.",
 )
+with st.expander("Totals by level"):
+    ui.table(
+        chk.round({"forecast units (P50)": 0}),
+        column_config={
+            "forecast units (P50)": st.column_config.NumberColumn(format="localized"),
+            "difference": st.column_config.NumberColumn("difference (units)", format="%d"),
+        },
+    )

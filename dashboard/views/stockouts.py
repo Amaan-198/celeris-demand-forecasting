@@ -22,7 +22,6 @@ ui.kpis(
             "Fill rate in those months",
             f"{s['Shipped_Units'].sum() / req:.1%}",
             "shipped ÷ (requested + carried in)",
-            True,
         ),
         (
             "Units never shipped",
@@ -36,9 +35,8 @@ ui.kpis(
 m = s.groupby("Date")[["Requested_Units", "Shipped_Units", "Lost_Units", "Backordered_Units"]].sum().reset_index()
 m["dt"] = pd.to_datetime(m["Date"])
 ui.section(
-    "Requested against shipped",
-    "Only months with a recorded stockout. The gap is demand the "
-    "shipments do not show; the forecast is trained on the requested line.",
+    f"Stockouts hid {s['Lost_Units'].sum() / req:.0%} of requested units; the forecast learns from requests",
+    "Months with a recorded stockout only. The shaded gap is demand the shipments do not show.",
 )
 fig = go.Figure()
 fig.add_trace(
@@ -130,12 +128,10 @@ ui.note(
     "will request, not what can be shipped."
 )
 
-ui.section(
-    "Recorded stockout months",
-    f"{int((s['Requested_Units'] + s['Carried_In_Units'] == 0).sum()):,} records fall in months with nothing "
-    "requested (off-cycle months of non-monthly buyers); they have no fill rate.",
+ui.section("Recorded stockout months, largest shortfall first")
+tab = s.sort_values(["Lost_Units", "Backordered_Units", "Date"], ascending=[False, False, True]).drop(
+    columns=["Customer_Name", "Sales_Channel", "Fill_Rate_Pct"]
 )
-tab = s.sort_values(["Date", "SKU_ID"]).drop(columns=["Customer_Name", "Sales_Channel", "Fill_Rate_Pct"])
 asked = tab["Requested_Units"] + tab["Carried_In_Units"]
 tab.insert(tab.columns.get_loc("Lost_Units") + 1, "fill", 100 * tab["Shipped_Units"] / asked.where(asked > 0))
 num = lambda label: st.column_config.NumberColumn(label, format="localized")  # noqa: E731
@@ -154,18 +150,27 @@ ui.table(
         "Lost_Units": num("lost"),
         "Stockout_Days": num("days out"),
         "Reason": "reason",
-        "fill": st.column_config.ProgressColumn("fill rate", format="%.0f%%", min_value=0, max_value=100),
+        "fill": st.column_config.ProgressColumn(
+            "fill rate", format="%.0f%%", min_value=0, max_value=100, color=T.STEEL
+        ),
     },
 )
+ui.note(
+    f"{int((s['Requested_Units'] + s['Carried_In_Units'] == 0).sum()):,} records fall in off-cycle months with "
+    "nothing requested; they have no fill rate."
+)
 if len(sus):
+    reasons = sus["reason"].dropna().unique()
+    during = sorted(set(sus["reason"].str.extract(r"during ([^;,]+)", expand=False).dropna()))
     ui.section(
-        "Suspected, not recorded",
-        "A shortfall followed by a catch-up the next month during a supply "
-        "constraint, but missing from the stockout file (which is known to be "
-        "incomplete).",
+        f"{len(sus)} more stockouts are suspected but missing from the stockout file",
+        "Each is a shortfall followed by a catch-up the next month"
+        + (f", during supply constraint {', '.join(during)}" if during else "")
+        + ". The stockout file is known to be incomplete.",
     )
+    cols = ["Date_From", "SKU_ID", "Region", "Customer_Name", "observed", "expected"]
     ui.table(
-        sus[["Date_From", "SKU_ID", "Region", "Customer_Name", "observed", "expected", "reason"]],
+        sus.sort_values("Date_From")[cols + (["reason"] if len(reasons) > 1 else [])],
         8,
         column_config={
             "Date_From": "month",

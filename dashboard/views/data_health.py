@@ -37,30 +37,31 @@ def group_of(r) -> str:
 
 err = iss[(iss["severity"] == "error") | iss["issue"].str.contains("reloaded|placeholder")].copy()
 err["group"] = err.apply(group_of, axis=1)
-touched = (
-    reg[reg["category"] == "data_error"]
-    .dropna(subset=["Date_From"])
-    .drop_duplicates(["Date_From", "SKU_ID", "Region"])
-    .shape[0]
-)
+fixes = reg[reg["category"] == "data_error"]
+touched = fixes.dropna(subset=["Date_From"]).drop_duplicates(["Date_From", "SKU_ID", "Region"]).shape[0]
+n_hist = len(clean)
 
 ui.kpis(
     [
         ("Raw rows in the extract", f"{s['raw_train_rows']:,}", "train.csv as delivered"),
-        ("Clean rows", f"{s['clean_train_rows']:,}", "one per month × SKU × region", True),
-        ("Rows corrected", f"{touched:,}", f"<b>{touched / s['clean_train_rows']:.1%}</b> of clean rows had a fix"),
+        ("Clean rows", f"{s['clean_train_rows']:,}", "one per month × SKU × region"),
+        ("Rows corrected", f"{touched:,}", f"<b>{len(fixes):,}</b> fixes in the anomaly register"),
         ("Issue types found", f"{len(err)}", f"across {err['file'].nunique()} files"),
     ]
 )
+ui.note(
+    "Clean rows drop reloaded duplicates (the latest load wins). The history used for forecasting has "
+    f"{n_hist:,} rows: clean rows minus those whose units could not be recovered (kept as missing, never as "
+    "zero), plus stockout months that have no sales row."
+)
 
 # ---------------------------------------------------------------- taxonomy
+top = err.groupby("group")["rows"].sum().sort_values(ascending=False)
 ui.section(
-    "Issues by kind",
-    "Each issue, how many rows it touched, and what the pipeline did about it. "
+    f"Most fixes concern {top.index[0].lower()} ({top.iloc[0] / top.sum():.0%}), then {top.index[1].lower()} "
+    f"({top.iloc[1] / top.sum():.0%})",
     "Source: reports/data_quality.json (machine-readable).",
 )
-gt = err.groupby("group")["rows"].sum()
-ui.chart(CH.ranked_bars(gt, "Rows affected by kind", hover="%{y}: %{x:,} rows"))
 tab = err.sort_values(["group", "rows"], ascending=[True, False])[["group", "issue", "file", "rows", "action"]]
 ui.table(
     tab,
@@ -69,18 +70,13 @@ ui.table(
         "issue": st.column_config.TextColumn("issue", width=330),
         "file": st.column_config.TextColumn("file", width=140),
         "rows": st.column_config.ProgressColumn(
-            "rows", format="%d", min_value=0, width=130, max_value=int(tab["rows"].max())
+            "rows", format="%d", min_value=0, width=130, max_value=int(tab["rows"].max()), color=T.STEEL
         ),
         "action": st.column_config.TextColumn("action taken", width=400),
     },
 )
 
 # ---------------------------------------------------------------- before / after
-ui.section(
-    "Distinct values, before and after",
-    "Distinct values per field in the raw extract and after cleaning (log scale). "
-    "Every extra value was a spelling, format or typo variant of a real one.",
-)
 fields = [
     ("Date", "Date"),
     ("SKU_ID", "SKU_ID"),
@@ -98,6 +94,11 @@ ba = pd.DataFrame(
         }
         for f, c in fields
     ]
+)
+ui.section(
+    f"Cleaning collapsed {ba['raw'].sum():,} distinct labels to {ba['clean'].sum():,}",
+    "Distinct values per field, raw and clean (log scale). Every extra value was a spelling, format or "
+    "typo variant of a real one.",
 )
 c1, c2 = st.columns([2.2, 1], gap="large")
 with c1:
@@ -168,10 +169,7 @@ pick = ((nfix >= 4) & clean_rows["Record_ID"].isin(once) & rid_ok).fillna(False)
 worst = clean_rows.assign(n=nfix)[pick].sort_values(["n", "Record_ID"], ascending=[False, True]).head(12)
 worst = worst.set_index("Record_ID")
 if len(worst):
-    ui.section(
-        "One record, before and after",
-        "A record from the raw extract next to its clean row, for the records that needed the most fixes.",
-    )
+    ui.section("One record, before and after: the records that needed the most fixes")
     rid = st.selectbox(
         "Record",
         list(worst.index),
@@ -221,49 +219,8 @@ if len(worst):
             unsafe_allow_html=True,
         )
 
-# ---------------------------------------------------------------- time
-ui.section(
-    "When the errors happened",
-    "Corrected rows per year by kind. Errors are spread roughly evenly over time: "
-    "they come from the extract and load, not from business events.",
-)
-de = D.apply(reg[reg["category"] == "data_error"].dropna(subset=["Date_From"]))
-KIND = {
-    "date_format": "Dates",
-    "date_typo": "Dates",
-    "year_month_mismatch": "Dates",
-    "label_variant": "Labels and keys",
-    "master_conflict": "Labels and keys",
-    "missing_value": "Missing values",
-    "units_missing": "Missing values",
-    "units_format": "Units",
-    "units_sign": "Units",
-    "units_scale": "Units",
-    "price_error": "Prices and revenue",
-    "revenue_mismatch": "Prices and revenue",
-    "revenue_scale": "Prices and revenue",
-}
-de["kind"] = de["type"].map(KIND).fillna("Other")
-m = de.groupby([de["Date_From"].str[:4], "kind"]).size().unstack(fill_value=0)
-order = ["Labels and keys", "Dates", "Missing values", "Prices and revenue", "Units"]
-fig = go.Figure()
-for i, k in enumerate([k for k in order if k in m]):
-    fig.add_trace(
-        go.Bar(
-            x=m.index,
-            y=m[k],
-            name=k,
-            marker=dict(color=T.SERIES[i], line=dict(color=T.PAPER, width=1.5)),
-            hovertemplate="%{x}: %{y:,} rows<extra>" + k + "</extra>",
-        )
-    )
-fig.update_layout(
-    barmode="stack", height=320, yaxis=dict(title=None), xaxis=dict(showspikes=False), legend=dict(traceorder="normal")
-)
-ui.chart(fig)
-
 # ---------------------------------------------------------------- macro
-ui.section("Macro indicators", "Clean series (line) with the raw values that were corrected (amber).")
+ui.section("Macro indicators: clean series (line) and the raw values that were corrected (amber)")
 rawm = pd.read_csv(D.A.path("macro_raw"))
 cm = D.macro()
 ind = st.selectbox(

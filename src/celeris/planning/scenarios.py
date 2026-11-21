@@ -3,6 +3,8 @@
 Indicator shocks use each family's year-over-year sensitivity at its strongest 0-6 month lead.
 Those sensitivities are not stable (the 2019-22 half is dominated by the 2020-21 swing), so a
 shock is evaluated with the estimates from each half of history and reported as a range.
+A link whose sign contradicts economics (e.g. demand rising as PMI falls) is a spurious
+correlation within a short sample and counts as no effect.
 The EV adoption index and price increases use the forecast model's own fitted effects.
 """
 
@@ -13,6 +15,26 @@ import pandas as pd
 
 LEVEL = {"Auto_Production_YoY_Pct"}  # growth rates: the shock is a difference, not a ratio
 MIN_CORR = 0.3  # weaker links are treated as no effect
+# Economically expected direction of the demand response. Indicators without a clear prior
+# (raw material cost, fuel price) accept either sign.
+EXPECTED_SIGN = {
+    "ISM_Manufacturing_PMI": 1,
+    "Auto_Production_YoY_Pct": 1,
+    "New_Vehicle_Orders_Index": 1,
+    "Industrial_Util_Rate_Pct": 1,
+    "Vehicle_Inventory_Days": -1,  # full dealer lots: OEMs cut production and parts orders
+}
+
+
+def implausible(el: dict, indicator: str) -> list[str]:
+    """Families whose link to ``indicator`` (strong enough to count) has the wrong sign."""
+    sign = EXPECTED_SIGN.get(indicator)
+    out = []
+    for fam, d in el.items():
+        c = d.get(indicator, {}).get("corr", 0.0)
+        if sign and abs(c) >= MIN_CORR and np.sign(c) != sign:
+            out.append(fam)
+    return sorted(out)
 
 
 def indicator_log_effect(
@@ -27,7 +49,9 @@ def indicator_log_effect(
     corr = fam.map(lambda f: get(f, "corr", 0.0)).to_numpy(float)
     lag = fam.map(lambda f: get(f, "lag", 0)).to_numpy(int)
     since = (pd.PeriodIndex(forecast["Date"], freq="M") - pd.Period(start, "M")).map(lambda x: x.n).to_numpy()
-    return np.where((since >= lag) & (np.abs(corr) >= MIN_CORR), slope * dx, 0.0)
+    sign = EXPECTED_SIGN.get(indicator)
+    plausible = np.ones(len(corr), bool) if sign is None else np.sign(corr) == sign
+    return np.where((since >= lag) & (np.abs(corr) >= MIN_CORR) & plausible, slope * dx, 0.0)
 
 
 def ev_log_effect(forecast: pd.DataFrame, coef: dict, shock: float, start: str) -> np.ndarray:

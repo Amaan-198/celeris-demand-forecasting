@@ -62,7 +62,8 @@ def main() -> None:
             settle(page)
             h = page.evaluate(
                 "(() => { const b = document.querySelector('[data-testid=stMainBlockContainer]');"
-                " return b.getBoundingClientRect().top + b.scrollHeight; })()"
+                " const m = document.querySelector('[data-testid=stMain]');"
+                " return Math.max(b.getBoundingClientRect().top + b.scrollHeight, m ? m.scrollHeight : 0); })()"
             )
             page.set_viewport_size({"width": WIDTH, "height": min(int(h) + 30, 9000)})
             time.sleep(2.0)

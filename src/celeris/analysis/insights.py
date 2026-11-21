@@ -40,6 +40,9 @@ INDICATORS = [
 ]
 LEVEL_IND = {"Auto_Production_YoY_Pct"}  # already a growth rate: use 12-month difference
 PERIODS = {"2019-2022": ("2019-01", "2022-12"), "2023-2026": ("2023-01", "2026-10")}
+# Leads considered a real link. On 12-month changes a lag near 12 mirrors last year's change
+# (base effect, e.g. the 2020 collapse echoing in 2021), so the best-lag search stops at 6.
+MAX_LEAD = 6
 
 
 def feature_table(panel: pd.DataFrame) -> pd.DataFrame:
@@ -147,7 +150,8 @@ def leadlag(
     return pd.DataFrame(rows, columns=["Product_Family", "indicator", "lag", "corr", "slope", "n"])
 
 
-def best_lags(ll: pd.DataFrame) -> pd.DataFrame:
+def best_lags(ll: pd.DataFrame, max_lag: int = MAX_LEAD) -> pd.DataFrame:
+    ll = ll[ll["lag"] <= max_lag]
     i = ll.groupby(["Product_Family", "indicator"])["corr"].apply(lambda s: s.abs().idxmax())
     return ll.loc[i.values].reset_index(drop=True)
 
@@ -190,7 +194,7 @@ def build(panel: pd.DataFrame, latent: pd.DataFrame, macro: pd.DataFrame, out_di
     mom.to_csv(out_dir / "leadlag_mom.csv", index=False)
     stab = []
     for name, per in PERIODS.items():
-        stab.append(best_lags(leadlag(idx, macro, period=per)).assign(period=name))
+        stab.append(best_lags(leadlag(idx, macro, period=per)).assign(period=name))  # leads 0-6
     stab = pd.concat(stab)
     stab.to_csv(out_dir / "leadlag_stability.csv", index=False)
     ev = ev_shift(panel, macro)
@@ -202,7 +206,7 @@ def build(panel: pd.DataFrame, latent: pd.DataFrame, macro: pd.DataFrame, out_di
     # history and on each half, because the halves disagree (the 2020-21 swing dominates the
     # first): scenarios report the two halves as a range rather than one number.
     def elastic(lagged: pd.DataFrame) -> dict:
-        b = best_lags(lagged[lagged["lag"] <= 6])
+        b = best_lags(lagged)
         return {
             f: {
                 r.indicator: {"lag": int(r.lag), "corr": float(r.corr), "slope": float(r.slope)} for r in g.itertuples()
@@ -214,6 +218,6 @@ def build(panel: pd.DataFrame, latent: pd.DataFrame, macro: pd.DataFrame, out_di
     for name, per in PERIODS.items():
         el[name] = elastic(leadlag(idx, macro, period=per))
     (out_dir / "elasticities.json").write_text(json.dumps(el, indent=2))
-    bl = best_lags(ll[ll["lag"] <= 6])
+    bl = best_lags(ll)
     piv = stab.pivot_table(index=["Product_Family", "indicator"], columns="period", values=["lag", "corr"])
     return {"classes": ic["sbc_class"].value_counts().to_dict(), "best": bl, "stability": piv}

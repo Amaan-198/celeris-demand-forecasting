@@ -21,6 +21,17 @@ ONE_OFF = "One-off order in the last 12 months"
 UP = "Forecast at least 30% above recent demand"
 DOWN = "Forecast at least 30% below recent demand"
 RULES = [LOST, NEW, EOL, EVENT, CYCLE, SWITCH, ONE_OFF, UP, DOWN]
+TAG = {  # short reason tags for tables
+    LOST: "lost account",
+    NEW: "launch",
+    EOL: "end of life",
+    EVENT: "customer event",
+    CYCLE: "cycle change",
+    SWITCH: "new customer",
+    ONE_OFF: "one-off order",
+    UP: "up ≥30%",
+    DOWN: "down ≥30%",
+}
 
 
 def series_view(history: pd.DataFrame, forecast: pd.DataFrame, w: Window) -> pd.DataFrame:
@@ -73,5 +84,6 @@ def exception_list(
     x = series_view(history, forecast, w)
     f = flags(x, register, w, move)
     x["reasons"] = f.apply(lambda r: "; ".join(c for c in RULES if r[c]), axis=1)
+    x["tags"] = f.apply(lambda r: ", ".join(TAG[c] for c in RULES if r[c]), axis=1)
     ex = x[f.any(axis=1)].sort_values("at_stake", ascending=False)
     return x.join(f), ex

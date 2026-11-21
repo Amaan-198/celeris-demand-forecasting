@@ -189,10 +189,9 @@ def real_events(
                 Region=r.Region,
                 Customer_Name=r.Customer_Name,
                 reason=(
-                    f"Ordering cycle changed from {P.regime_name(pr)} to "
-                    f"{P.regime_name(r.regime)} (codes {pr} -> {r.regime})"
+                    f"Ordering cycle changed: {P.regime_name(pr)} → {P.regime_name(r.regime)}"
                     if P.regime_name(pr) != P.regime_name(r.regime)
-                    else f"Order months shifted within a {P.regime_name(pr)} cycle (codes {pr} -> {r.regime})"
+                    else f"Order months shifted within a {P.regime_name(pr)} cycle"
                 ),
                 action="de-lumping and forecast use the cycle in force at each date",
             )

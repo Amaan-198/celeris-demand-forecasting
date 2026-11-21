@@ -50,11 +50,19 @@ if kind == "Economic indicator":
     for period, label in [(RECENT, "if demand responds as in 2023–26"), (EARLY, "if it responds as in 2019–22")]:
         scen[label] = SC.indicator_log_effect(f, el[period], ind, shock, base_level, start)
     what = f"{NAMES[ind]} {base_level:.1f} → {base_level + shock:.1f} from {w.label(start)}"
+    dropped = {per: SC.implausible(el[per], ind) for per in (RECENT, EARLY)}
+    dropped_txt = "; ".join(f"{', '.join(fams)} ({per.replace('-20', '–')})" for per, fams in dropped.items() if fams)
     how = (
-        "Each family's response is its year-over-year sensitivity at its strongest lead of 0–6 months, "
-        "estimated separately on 2019–22 and 2023–26; links weaker than |r| = 0.3 count as no effect. The "
-        "earlier half is dominated by the 2020–21 collapse and rebound, so it reacts more strongly. The two "
-        "estimates bound the scenario; neither is in the point forecast."
+        "The range comes from two estimates of each family's response, one from 2019–22 and one from 2023–26; "
+        "neither is in the point forecast."
+        + (f" Links with the wrong economic direction count as no effect: {dropped_txt}." if dropped_txt else "")
+    )
+    method = (
+        "Response = each family's year-over-year sensitivity (regression slope) at its strongest lead of 0–6 "
+        f"months; links weaker than |r| = {SC.MIN_CORR} count as no effect, and so do links whose sign "
+        "contradicts economics (demand rising as PMI, production, orders or utilisation fall, or as vehicle "
+        "inventories rise). The 2019–22 half is dominated by the 2020–21 collapse and rebound, so it reacts "
+        "more strongly."
     )
 elif kind == "EV adoption":
     c1, c2, _ = st.columns([1, 1, 1.4], gap="medium")
@@ -63,9 +71,10 @@ elif kind == "EV adoption":
     coef = card.get("ev_coef_per_EVI_point", {})
     scen["scenario"] = SC.ev_log_effect(f, coef, shock, start)
     what = f"EV adoption index {shock:+.0f} points from {w.label(start)}"
-    how = (
-        f"Uses the forecast model's own fitted effect per index point: EV parts {coef.get('EV', 0):+.1%}, "
-        f"ICE parts {coef.get('ICE', 0):+.1%}, Universal parts none."
+    how = "Uses the forecast model's own fitted EV effect; Universal parts do not respond."
+    method = (
+        f"Effect per index point: EV parts {coef.get('EV', 0):+.1%}, ICE parts {coef.get('ICE', 0):+.1%}, "
+        "fitted on latent monthly demand inside the structural model."
     )
 else:
     pb = card["prebuy_log_per_pct"]
@@ -81,13 +90,16 @@ else:
     )
     with c2:
         ui.note(
-            f"Customers buy ahead in November–December and order less in January–February, in proportion to "
-            f"the increase. Learned effect per percentage point: Nov {pb['Nov']:+.1%}, Dec {pb['Dec']:+.1%}, "
-            f"Jan {pb['Jan']:+.1%}, Feb {pb['Feb']:+.1%}."
+            "Customers buy ahead in November–December and order less in January–February, in proportion to "
+            "the increase."
         )
     scen["scenario"] = SC.price_log_effect(f, pb, pct, 4.0, jan)
     what = f"{pct:.1f}% increase on 1 January {jan[:4]} instead of 4.0%"
     how = "Uses the pre-buy effects the forecast model learned from the 2019–2026 price increases (2% to 9%)."
+    method = (
+        f"Learned effect per percentage point of increase: Nov {pb['Nov']:+.1%}, Dec {pb['Dec']:+.1%}, "
+        f"Jan {pb['Jan']:+.1%}, Feb {pb['Feb']:+.1%}."
+    )
 
 for name, eff in scen.items():
     f[name] = f["P50"] * np.exp(eff)
@@ -221,3 +233,4 @@ else:
     )
 ui.chart(fig)
 ui.note(how)
+ui.method(method)

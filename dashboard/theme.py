@@ -41,6 +41,7 @@ HATCH = "rgba(42,111,208,0.22)"
 SOFT = "#a9c4ea"  # secondary / comparison bars
 STATUS = {"good": "#0ca30c", "warning": "#fab219", "serious": "#ec835a", "critical": "#d03b3b"}
 SEQ = ["#f1f6fd", "#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
+SEQ_GREY = ["#f3f5f4", "#dde2e0", "#c3cacc", "#a3adb2", "#828e96", "#64717b", "#47535d", "#2c363f"]  # history
 DIVERGING = [[0, "#c43c3c"], [0.5, "#eef1f0"], [1, "#2a78d6"]]
 FONT = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
 FONT_COND = '"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif'
@@ -154,9 +155,13 @@ h3 { font-size: 1.12rem !important; font-weight: 600 !important; color: %(ink)s;
 .readout .v { font-family: %(cond)s; font-size: 1.95rem; font-weight: 600; color: %(ink)s; line-height: 1.15;
               font-variant-numeric: tabular-nums; margin-top: 3px; white-space: nowrap; }
 .readout .v small { font-family: %(font)s; font-size: 0.85rem; font-weight: 400; color: %(ink2)s; margin-left: 4px; }
-.readout .s { font-size: 0.78rem; color: %(muted)s; margin-top: 2px; }
+.readout .s { font-size: 0.78rem; color: %(muted)s; margin-top: 2px; white-space: nowrap; overflow: hidden;
+              text-overflow: ellipsis; }
 .readout .s b { color: %(ink)s; font-weight: 500; }
 .readout .cell.lead .v { color: %(blue)s; }
+
+[data-testid="stExpander"] summary p { font-size: 0.82rem; color: %(ink2)s; }
+[data-testid="stExpander"] details { border-color: %(rule)s; }
 
 /* charts sit on the paper; no boxes */
 .stPlotlyChart { background: transparent; }
@@ -166,15 +171,45 @@ div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p
 .pill { display: inline-block; padding: 1px 9px; border-radius: 3px; font-size: 0.78rem;
         background: #e6ecf6; color: #234f8f; margin: 0 4px 4px 0; }
 /* key findings as a drawing's notes block: numbered, ruled rows */
-[class*="st-key-note-"] { border-top: 1px solid %(rule)s; padding: 9px 0 3px 0; }
+/* rows bleed 8px past the text on both sides (hover tint); the rule is drawn inset so it lines up
+   with the page's other hairlines */
+.st-key-notes [class*="st-key-note-"] { width: calc(100%% + 16px); max-width: none; flex: 0 0 auto; }
+[class*="st-key-note-"] { padding: 11px 8px 10px 8px; margin-left: -8px;
+                          position: relative; cursor: pointer; transition: background-color 150ms ease; }
+[class*="st-key-note-"]::before { content: ""; position: absolute; top: 0; left: 8px; right: 8px;
+                                  border-top: 1px solid %(rule)s; }
 .st-key-notes { border-bottom: 1px solid %(rule)s; gap: 0; }
+/* the whole row is one link: the page link's ::after stretches over the row (only the row is
+   positioned), so the anchor stays the single focusable element and Enter / client-side
+   navigation (filters persist) work as for any page link */
+[class*="st-key-note-"] [data-testid="stElementContainer"] { position: static; }
+[class*="st-key-note-"] [data-testid="stPageLink"] a::after { content: ""; position: absolute; inset: 0; }
+[class*="st-key-note-"] [data-testid="stPageLink"] a,
+[class*="st-key-note-"] [data-testid="stPageLink"] a:hover { background: transparent; outline: none; }
+[class*="st-key-note-"] [data-testid="stPageLink"] p::after { content: "→"; display: inline-block;
+                                                              margin-left: 6px; transition: transform 150ms ease; }
+[class*="st-key-note-"] .ntext b { transition: color 150ms ease; }
+[class*="st-key-note-"]:hover { background: color-mix(in srgb, %(rule)s 35%%, %(paper)s); }
+[class*="st-key-note-"]:active { background: color-mix(in srgb, %(rule)s 70%%, %(paper)s); }
+[class*="st-key-note-"]:hover .ntext b { color: %(blue)s; }
+[class*="st-key-note-"]:hover [data-testid="stPageLink"] p::after { transform: translateX(3px); }
+[class*="st-key-note-"]:has(a:focus-visible) { outline: 2px solid %(blue)s; outline-offset: -2px; }
+/* number, text and link share one line box (--nl) so they sit on one baseline, centred between the rules */
+[class*="st-key-note-"] { --nl: calc(0.92rem * 1.55); }
+/* Streamlit's own offsets (markdown -1rem bottom, page link -5.6px container / 1.9px anchor) collapse the row */
+[class*="st-key-note-"] [data-testid="stMarkdownContainer"],
+[class*="st-key-note-"] [data-testid="stElementContainer"],
+[class*="st-key-note-"] [data-testid="stPageLink-NavLink"] { margin: 0; }
 [class*="st-key-note-"] .nnum { font-family: %(cond)s; font-weight: 600; color: %(muted)s; font-size: 0.95rem;
-                                padding-top: 1px; }
-[class*="st-key-note-"] .ntext { font-size: 0.92rem; color: %(ink2)s; line-height: 1.55; max-width: 46rem;
-                                 margin-bottom: 0.9rem; }
+                                line-height: var(--nl); }
+[class*="st-key-note-"] .ntext { font-size: 0.92rem; color: %(ink2)s; line-height: var(--nl); text-wrap: pretty;
+                                 margin: 0; }
 [class*="st-key-note-"] .ntext b { color: %(ink)s; font-weight: 600; }
-[class*="st-key-note-"] [data-testid="stPageLink"] a { padding: 0; justify-content: flex-end; }
-[class*="st-key-note-"] [data-testid="stPageLink"] p { font-size: 0.84rem; color: %(blue)s; }
+[class*="st-key-note-"] [data-testid="stPageLink"] a { padding: 0 4px 0 0; min-height: 0; justify-content: flex-end;
+                                                       align-items: flex-start; }
+[class*="st-key-note-"] [data-testid="stPageLink"] a span { overflow: visible; }  /* room for the arrow nudge */
+[class*="st-key-note-"] [data-testid="stPageLink"] p { font-size: 0.84rem; color: %(blue)s; margin: 0;
+                                                       line-height: var(--nl); }
 .attn { border-left: 3px solid %(amber)s; padding: 2px 0 2px 10px; color: %(ink)s; font-size: 0.88rem; }
 </style>
 """ % dict(

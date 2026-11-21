@@ -16,18 +16,19 @@ sk = D.sku_master().set_index("SKU_ID")
 w = D.window()
 lo, hi = w.recent(12)
 recent = h[h["Date"].between(lo, hi)]
+n_series = h.groupby(["SKU_ID", "Region"]).ngroups
+n_ended = n_series - D.apply(D.forecast()).groupby(["SKU_ID", "Region"]).ngroups
 ui.kpis(
     [
         (
             "Demand, last 12 months",
             CH.fmt(recent["Demand"].sum()) + "<small>units</small>",
             f"{w.label(lo)} to {w.label(hi)}",
-            True,
         ),
         (
-            "Series",
-            f"{h.groupby(['SKU_ID', 'Region']).ngroups:,}",
-            f"{h['SKU_ID'].nunique():,} SKUs in {h['Region'].nunique()} regions",
+            "Series with history",
+            f"{n_series:,}",
+            f"incl. {n_ended} ended before the forecast" if n_ended > 0 else f"{h['SKU_ID'].nunique():,} SKUs",
         ),
         ("Customers", f"{h['Customer_Name'].nunique()}", f"{h['Sales_Channel'].nunique()} channels"),
         ("Zero-order months", f"{(recent['Units_Sold'] == 0).mean():.0%}", "of series-months in the last year"),
@@ -37,17 +38,16 @@ ui.kpis(
 # ---------------------------------------------------------------- drill-down
 ui.section(
     "Where the volume is",
-    "Click a family to zoom into its breakdown; click the centre to go back up. "
-    "Area is demand over the last 12 months.",
+    "Area is demand over the last 12 months. Click a family to open it; click the bar at the top to go back.",
 )
 level = st.segmented_control(
     "Break down by",
-    ["SKU_ID", "Region", "Customer_Name", "Sales_Channel"],
-    default="SKU_ID",
+    ["Region", "Sales_Channel", "Customer_Name", "SKU_ID"],
+    default="Region",
     format_func=lambda c: D.LABELS[c],
     label_visibility="collapsed",
 )
-level = level or "SKU_ID"
+level = level or "Region"
 tm = recent.groupby(["Product_Family", level])["Demand"].sum().reset_index()
 tm = tm[tm["Demand"] > 0]
 fam = tm.groupby("Product_Family")["Demand"].sum()
@@ -70,6 +70,7 @@ fig = go.Figure(
         texttemplate="%{label}<br>%{value:,.0f}",
         textfont=dict(family=T.FONT, size=12, color=[T.PAPER, *["white"] * len(fam), *[T.INK] * len(tm)]),
         tiling=dict(pad=2),
+        maxdepth=2 if level == "SKU_ID" else 3,  # ~600 SKU tiles only show inside the clicked family
         root=dict(color=T.PAPER),
         pathbar=dict(visible=True, textfont=dict(family=T.FONT, color=T.INK2), thickness=22),
         hovertemplate="<b>%{label}</b><br>%{value:,.0f} units<br>%{percentRoot:.1%} of total<extra></extra>",
@@ -102,7 +103,7 @@ ui.chart(fig)
 
 c1, c2 = st.columns(2, gap="large")
 with c1:
-    ui.section("Seasonality", "Demand by calendar month relative to the year's average (2022 onwards).")
+    ui.section("Seasonality: each month against the year's average, 2022 onwards")
     # 2022 onwards: after the 2020-21 swing
     d = h[h["Date"] >= "2022-01"].assign(
         month=lambda x: x["Date"].str[5:].astype(int), year=lambda x: x["Date"].str[:4]
@@ -115,7 +116,7 @@ with c1:
             x=months,
             y=prof.values - 1,
             base=1,
-            marker=dict(color=T.FORECAST),
+            marker=dict(color=[T.HISTORY if v >= 1 else T.STEEL for v in prof.values]),
             hovertemplate="%{x}: %{y:.2f}× an average month<extra></extra>",
         )
     )
@@ -133,7 +134,7 @@ with c1:
         "before January price increases all shape this profile."
     )
 with c2:
-    ui.section("Zero-order months", "Share of series that ordered nothing, by year and month.")
+    ui.section("Zero-order months: share of series that ordered nothing")
     z = h.assign(zero=(h["Units_Sold"] == 0).astype(float), year=h["Date"].str[:4], month=h["Date"].str[5:].astype(int))
     zm = z.groupby(["year", "month"])["zero"].mean().unstack()
     fig = go.Figure(
@@ -141,7 +142,7 @@ with c2:
             z=zm.values,
             x=[pd.Timestamp(2000, i, 1).strftime("%b") for i in zm.columns],
             y=zm.index,
-            colorscale=[[i / 7, c] for i, c in enumerate(T.SEQ)],
+            colorscale=[[i / 7, c] for i, c in enumerate(T.SEQ_GREY)],
             xgap=2,
             ygap=2,
             colorbar=dict(tickformat=".0%", thickness=10, outlinewidth=0),
@@ -153,17 +154,16 @@ with c2:
     ui.note("Off-cycle months of bi-monthly and quarterly buyers are zeros. A missing row is not a zero.")
 
 # ---------------------------------------------------------------- lifecycle & ordering pattern
-ui.section(
-    "Ordering pattern and lifecycle",
-    "How each series orders (detected cycle), how intermittent it is "
-    "(Syntetos–Boylan class from the last 36 months), and where it is in "
-    "its life.",
-)
 last = h.sort_values("Date").groupby(["SKU_ID", "Region"]).tail(1)
 ic = D.insights("intermittency.csv")
 tab = last.merge(ic, on=["SKU_ID", "Region"], how="left", suffixes=("", "_ic"))
 tab = tab.join(sk[["Lifecycle_Status", "Replaces_SKU"]], on="SKU_ID")
 tab["cycle"] = tab["regime"].map(regime_name)
+monthly = (tab["cycle"] == "monthly").mean()
+ui.section(
+    f"{1 - monthly:.0%} of series do not order every month",
+    "Detected ordering cycle, and intermittency class (Syntetos–Boylan, last 36 months).",
+)
 c1, c2 = st.columns(2, gap="large")
 for col, by_, title, order in [
     (c1, "cycle", "Ordering cycle", ["monthly", "every 2nd month", "quarterly", "2 of every 3 months"]),

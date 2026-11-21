@@ -1,14 +1,36 @@
 # Celeris demand forecasting and planning
 
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028),
-built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, Phase 2.
+built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, Phase 2 (solo entry).
+
+![Executive overview of the dashboard](docs/img/executive.png)
 
 | | |
 |---|---|
 | **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
 | **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2 %**, bias −4 % · seasonal naive 38.3 % · 12-month mean 50.8 % · Croston/SBA/TSB ≈ 51 % |
-| **Ranges** | P10/P50/P90 per row (86 % of held-out actuals inside P10–P90) |
+| **Business impact** | about 182k fewer units of forecast error a year than repeating last year's orders; lost accounts, launches, end-of-life and customer events handled explicitly; 242 series flagged for a planner |
+| **Ranges** | P10/P50/P90 per row: 86 % of actuals inside P10–P90 on a held-out origin (nominal 80 %, so slightly conservative) |
 | **Dashboard** | Streamlit, 13 pages: 5 required views, all 7 optional views, and a page that walks one series through the method |
+
+The competition data is not in the repository: put the six CSV files in `data/raw/` (see Quick start).
+
+### Key findings
+
+1. **Orders are not demand.** A quarter of the series order every 2nd month, quarterly or 2 months in 3, so
+   one order covers several months of demand. Forecasting the monthly demand behind the orders and
+   re-collecting it into order months is the core of the method: error falls from 38 % (repeat last year)
+   to 27 %.
+2. **Pre-buying around price increases:** orders fall about 18 % in January 2027 after the 4.5 % increase,
+   following a +9 % pre-buy in December. Plan supply for the swing, not the average.
+3. **EV parts +15 %, ICE parts −6 %** in monthly demand over the forecast window against the last 12 months;
+   EV growth slows because the EV adoption index levels off.
+4. **Orion's North American retooling (Jul–Aug 2027)** removes about 82 % of the affected series' demand
+   (about 5.6k units across 62 series).
+5. **82k units were asked for but never shipped** (34 % of requests in stockout months, mostly the 2021–22
+   semiconductor allocation). The forecast learns from requests, not shipments.
+6. **Macro indicators do not lead demand reliably:** the best lead time is the same in 2019–22 and 2023–26
+   for only 13 of 56 family × indicator pairs, so indicators drive what-if ranges, not the point forecast.
 
 ---
 
@@ -36,10 +58,10 @@ Stages can be run on their own: `python -m celeris.pipeline clean panel anomalie
 | `panel` | `data/interim/panel.parquet` — complete series × month grid, ordering cycles |
 | `anomalies` | `outputs/anomalies/anomaly_register.csv`, de-lumped latent demand |
 | `insights` | `outputs/insights/` — feature table, intermittency classes, macro lead/lag, stability, EV shift, what-if sensitivities per period |
-| `backtest` | `outputs/backtest/rows.parquet`, `metrics.json` — all models, 4 origins × 19 months |
+| `backtest` | `outputs/backtest/rows.parquet`, `metrics.json` — all models, 4 origins × up to 19 months |
 | `forecast` | submission, `outputs/forecasts/forecast_detailed.csv` (P10/P50/P90, revenue, flags, monthly demand before re-rendering), `model_card.json` |
 
-## 2. What is in the data (and what we did about it)
+## 2. What is in the data (and what I did about it)
 
 **Errors (fixed)** — dates in 7 formats and a `2062` typo; 3,682 reloaded rows (latest load wins);
 ~30 region spellings, SKU/customer/channel variants and customer-name typos; units with commas,
@@ -52,7 +74,7 @@ demand*:
 
 * **Ordering cycles.** Customers order monthly, every 2nd month, quarterly or 2-of-3 months, phase-locked
   to the calendar, and switch cycles over time. A quarterly order is three months of demand in one lump.
-  We detect the cycle per series with a 9-state Viterbi pass.
+  The cycle is detected per series with a 9-state Viterbi pass.
 * **Holidays and shutdowns** — Lunar New Year and Ramadan (moving), NA July retooling, EU August.
 * **Pre-buying** before 1-January price increases, proportional to the size of the increase.
 * **Stockouts** — shipments understate demand; requested units are the truth (the file is incomplete:
@@ -83,11 +105,17 @@ demand*:
 ## 4. Validation
 
 * **Rolling origin**: origins 2022-10, 2023-10, 2024-10, 2025-10 (October like the real origin),
-  horizon 19 months, only information available at the origin. Ordering cycles are **re-estimated inside
-  each fold** (we found and fixed a leak: Viterbi is a smoother and looked ahead).
+  horizon 19 months (the 2025 origin has 12 months of actuals so far), only information available at the
+  origin. Ordering cycles are **re-estimated inside each fold** (I found and fixed a leak: Viterbi is a
+  smoother and looked ahead).
 * **Scored against unconstrained demand** (requested units where a stockout is listed).
 * **WAPE** (Σ|y−ŷ| / Σy) and **bias** (Σ(ŷ−y) / Σy), by family, region and horizon in the dashboard.
 * The ensemble weight was also chosen leave-one-origin-out (weights 0.2–0.4, WAPE 27.3 %).
+* **Where the −4 % bias comes from:** the 2022 and 2023 origins (−8 % each); the 2024 and 2025 origins are
+  within ±1.5 %. Middle East & Africa, entered in 2022 and still ramping up at the early origins, accounts
+  for over a third of the shortfall (bias −35 % from the 2022 origin, −1 % from 2025).
+* **Intervals** are checked out of sample: fitted on the 2022–24 origins and scored on 2025, 86 % of actuals
+  fall inside P10–P90 (8 % below P10, 5 % above P90).
 
 | Model | WAPE |
 |---|---|
@@ -100,10 +128,11 @@ demand*:
 
 Month-to-month demand noise is ≈0.33 in log terms (white noise), so ≈25 % WAPE is close to the floor.
 
-**Things we tried that did not work (measured):** per-SKU trend lines (WAPE 36–37 %), SKU-pooled shrunk
+**Things I tried that did not work (measured):** per-SKU trend lines (WAPE 36–37 %), SKU-pooled shrunk
 trends (≥27.6 %), region × month seasonality (27.6 %), stepwise macro regressions per family (unstable),
 and even a *perfect* (oracle) family-level macro index — no gain. Lead/lag analysis shows why: the best
-lag changes between 2019–22 and 2023–26 for 93 % of family × indicator pairs. Macro indicators are
+lead (0–6 months) is the same in 2019–22 and 2023–26 for only 13 of 56 family × indicator pairs, little more
+than chance, and 17 pairs reverse direction. Macro indicators are
 therefore used for insight and what-if scenarios, not in the point forecast.
 
 ## 5. Dashboard
@@ -129,11 +158,14 @@ Forecast & accuracy; all seven optional views from the brief are there too, plus
   series' own backtest error.
 * **Data health** shows the issue counts and one raw record next to its clean version, field by field.
 * **What-if** reports indicator shocks (e.g. PMI −3) as a range: the sensitivities estimated on 2019–22
-  and on 2023–26 disagree (the first half is dominated by the 2020–21 swing), so both are shown. The EV
-  index and price scenarios use the forecast model's own fitted effects.
+  and on 2023–26 disagree (the first half is dominated by the 2020–21 swing), so both are shown. Links with
+  the wrong economic sign (demand rising as PMI falls) count as no effect. The EV index and price scenarios
+  use the forecast model's own fitted effects.
 * History and forecast share one timeline; the forecast window is hatched (the drafting convention for
-  a projection) on every chart that reaches into it. Colour has one meaning throughout: blue is the
-  forecast, grey is history, amber marks something a planner should act on, violet is a what-if scenario.
+  a projection) on every chart that reaches into it. In charts, blue is the forecast, graphite and grey
+  are history, amber marks something a planner should act on, and violet is a what-if scenario; product
+  families keep one fixed colour from a colour-blind-safe palette. Method details (formulas, test scores)
+  sit in a collapsed *Method* box under the chart they explain.
 * Every number is read from the pipeline outputs; nothing is typed in by hand.
 
 **[Dashboard guide](docs/dashboard_guide.md)**: every page and chart with a screenshot, how to read it,
@@ -181,8 +213,18 @@ of `test.csv`, non-negative integers).
 
 ## 7. Use of AI tools
 
-I used an AI coding assistant (Anthropic's Claude, via Claude Code) during this project: to speed up
-writing and refactoring code, run experiments, and draft documentation. Analysis decisions — what the data
-generator does, which ideas to keep or drop, and how to validate — were made by me and checked against
-the backtest; every module in this repository is something I can explain and defend. No external data
-was used.
+This is a solo entry. I used an AI coding assistant (Anthropic's Claude, via Claude Code) throughout, and
+want to be specific about how:
+
+* **Exploration:** running the exploratory analyses I asked for (formats, duplicates, ordering cycles,
+  noise structure) and summarising the results.
+* **Experiments:** writing and running model variants and backtests; every result was measured in the
+  rolling-origin backtest, and the dead ends are listed above.
+* **Code:** writing and refactoring the pipeline, tests and dashboard to my specification.
+* **Dashboard design:** applying Claude's frontend-design guidance for the visual system, then reviewing
+  every page from screenshots; an independent AI review of the pages was used as a checklist.
+* **Documentation:** drafting this README and the dashboard guide.
+
+I directed the work and checked the results: what the data generator does, which ideas to keep or drop, how
+to validate, and what the dashboard should say were my decisions, checked against the backtest. I can
+explain and defend every module in this repository. No external data was used.

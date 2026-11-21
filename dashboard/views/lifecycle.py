@@ -30,7 +30,7 @@ ui.kpis(
         (
             "Launches in the forecast window",
             f"{len(fut)}",
-            ", ".join(f"{r.SKU_ID} ({r.Launch_Date})" for r in fut.sort_values("Launch_Date").itertuples()),
+            ", ".join(fut.sort_values("Launch_Date")["SKU_ID"]),
         ),
         ("End-of-life in the window", f"{len(eol_skus)}", ", ".join(eol_skus)),
         ("Forecast units from launches", CH.fmt(new_units), "no history; regional prior × learned ramp", True),
@@ -39,8 +39,7 @@ ui.kpis(
 )
 
 ui.section(
-    "Transitions",
-    "The predecessor fades before its end-of-life month while the successor ramps up. "
+    "Predecessors fade before end of life while successors ramp up",
     "Solid lines are history, dashed lines the forecast.",
 )
 lab = {
@@ -82,30 +81,35 @@ for sku_id, color, role, hh, ff in lines:
                 hovertemplate="%{y:,.0f}<extra>" + sku_id + " forecast</extra>",
             )
         )
-for (x, t), yy in zip(
-    [(r.Launch_Date, f"{r.SKU_ID} launch"), (r.EOL_old, f"{r.Replaces_SKU} end of life")], [0.9, 0.8]
-):
-    if isinstance(x, str):
-        fig.add_shape(
-            type="line",
-            x0=pd.Timestamp(x),
-            x1=pd.Timestamp(x),
-            y0=0,
-            y1=yy,
-            yref="paper",
-            line=dict(color=T.INK2, dash="dot", width=1),
-        )
-        fig.add_annotation(
-            x=pd.Timestamp(x),
-            y=yy,
-            yref="paper",
-            text=t,
-            showarrow=False,
-            yanchor="bottom",
-            xanchor="right" if yy < 0.85 else "left",
-            font=dict(size=11, color=T.INK2),
-            bgcolor=T.PAPER,
-        )
+marks = sorted(
+    [(r.Launch_Date, f"{r.SKU_ID} launch"), (r.EOL_old, f"{r.Replaces_SKU} end of life")],
+    key=lambda m: str(m[0]),
+)
+marks = [m for m in marks if isinstance(m[0], str)]
+for i, (x, t) in enumerate(marks):  # the earlier label sits left of its line, the later one right
+    later = i == len(marks) - 1 and len(marks) > 1
+    fig.add_shape(
+        type="line",
+        x0=pd.Timestamp(x),
+        x1=pd.Timestamp(x),
+        y0=0,
+        y1=0.9,
+        yref="paper",
+        line=dict(color=T.INK2, dash="dot", width=1),
+    )
+    fig.add_annotation(
+        x=pd.Timestamp(x),
+        y=0.9,
+        yref="paper",
+        text=f"{t}<br>{pd.Period(x, 'M').strftime('%b %Y')}",
+        showarrow=False,
+        yanchor="bottom",
+        align="left" if later else "right",
+        xanchor="left" if later else "right",
+        xshift=3 if later else -3,
+        font=dict(size=11, color=T.INK2),
+        bgcolor=T.PAPER,
+    )
 fig.update_layout(
     height=400,
     title="Units per month, all regions",
@@ -119,6 +123,10 @@ fig.update_layout(
 )
 ui.chart(fig)
 
+ui.section(
+    "Launches start from the regional prior: error cut from 100% to 74%",
+    "Ramp-up and phase-out shapes learned from past transitions.",
+)
 c1, c2 = st.columns(2, gap="large")
 with c1:
     fig = go.Figure(
@@ -156,9 +164,10 @@ with c2:
         yaxis=dict(tickformat=".0%", range=[0, 1.1]),
     )
     ui.chart(fig)
-ui.note(
-    "Successors are sold to different customers, and partly in different regions, than their predecessors, "
-    "so the predecessor's volume is a poor guide (median log error 0.40 when tested). The typical mature level "
-    "of recent launches in the same region is better (0.20). Tested on every series that started after a "
-    "backtest origin, this cut WAPE from 1.00 (forecasting zero) to 0.74."
+ui.method(
+    "A launch has no history, so its mature level is the typical mature level of recent launches in the same "
+    "region, scaled by the learned ramp. The predecessor's volume is a poor guide, because successors are sold "
+    "to different customers and partly in different regions (median log error 0.40 against 0.20 for the "
+    "regional prior). Tested on every series that started after a backtest origin, WAPE fell from 1.00 "
+    "(forecasting zero) to 0.74."
 )

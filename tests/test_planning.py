@@ -101,6 +101,9 @@ def test_indicator_shock_respects_lag_and_weak_links():
         "2026-11",
     )
     assert lvl[0] == pytest.approx(-0.03)  # growth rates shift by the difference
+    wrong = {"F": {"ISM_Manufacturing_PMI": {"lag": 0, "corr": -0.5, "slope": -0.8}}}
+    assert (SC.indicator_log_effect(fc, wrong, "ISM_Manufacturing_PMI", -3.0, 50.0, "2026-11") == 0).all()
+    assert SC.implausible(wrong, "ISM_Manufacturing_PMI") == ["F"]
 
 
 def test_price_decision_moves_only_the_prebuy_months():

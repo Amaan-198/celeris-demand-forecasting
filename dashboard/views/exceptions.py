@@ -14,12 +14,8 @@ if table.empty:
 
 ui.kpis(
     [
-        ("Series to review", f"{len(ex):,}", f"of {len(table):,} in this selection", True),
-        (
-            "Units at stake",
-            f"{ex['at_stake'].sum():,.0f}",
-            f"gap between forecast and recent run-rate, {w.months} months",
-        ),
+        ("Series to review", f"{len(ex):,}", f"of {len(table):,} in this selection"),
+        ("Units at stake", f"{ex['at_stake'].sum():,.0f}", f"forecast vs run-rate, {w.months} months"),
         ("Lost accounts", f"{int(table[EX.LOST].sum())}", "forecast set to zero"),
         ("Large moves", f"{int((table[EX.UP] | table[EX.DOWN]).sum())}", "forecast ±30% vs the last 12 months"),
     ]
@@ -41,20 +37,25 @@ ui.note(
 )
 
 out = view.reset_index()[
-    ["SKU_ID", "Region", "customer", "at_stake", "change", "run_rate", "fc_month", "reasons", "family", "channel"]
+    ["SKU_ID", "Region", "customer", "at_stake", "change", "run_rate", "fc_month", "tags", "family", "channel"]
 ]
 out["change"] = out["change"] * 100
+out["at_stake"] = out["at_stake"].round().astype(int)
 ui.table(
-    out,
+    out.drop(columns="channel"),  # channel stays in the CSV; the table must fit the page width
     14,
     column_config={
-        "SKU_ID": "SKU",
-        "Region": "region",
-        "reasons": st.column_config.TextColumn("why", width=380),
-        "run_rate": st.column_config.NumberColumn("last 12 months, per month", format="%.1f"),
-        "fc_month": st.column_config.NumberColumn("forecast, per month", format="%.1f"),
-        "change": st.column_config.NumberColumn("change", format="%+.0f%%"),
-        "at_stake": st.column_config.NumberColumn("units at stake", format="localized"),
+        "SKU_ID": st.column_config.TextColumn("SKU", width=75),
+        "Region": st.column_config.TextColumn("region", width=145),
+        "customer": st.column_config.TextColumn(width=165),
+        "at_stake": st.column_config.NumberColumn("units at stake", format="localized", width=95),
+        "change": st.column_config.NumberColumn("change", format="%+.0f%%", width=65),
+        "run_rate": st.column_config.NumberColumn(
+            "recent / month", format="%.1f", help="average of the last 12 months", width=95
+        ),
+        "fc_month": st.column_config.NumberColumn("forecast / month", format="%.1f", width=105),
+        "tags": st.column_config.TextColumn("why", width=200),
+        "family": st.column_config.TextColumn(width=175),
     },
 )
 st.download_button("Download this list (CSV)", out.to_csv(index=False).encode(), "planner_exceptions.csv", "text/csv")

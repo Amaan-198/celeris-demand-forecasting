@@ -108,7 +108,7 @@ if late.any():
         "releases to expedite."
     )
 
-ui.section("Plan by SKU", "Units to release per month, largest SKUs first.")
+ui.section("Plan by SKU: units to release per month, largest SKUs first")
 top_n = st.number_input("SKUs shown", 10, 600, 25, step=5, width=180)
 piv = s.pivot_table(index=["SKU_ID", "Product_Family"], columns="release", values="plan", aggfunc="sum").fillna(0)
 piv.insert(0, "total", piv.sum(axis=1))
@@ -124,8 +124,8 @@ ui.table(
     },
 )
 st.download_button("Download the full plan (CSV)", s.to_csv(index=False).encode(), "procurement_plan.csv", "text/csv")
-ui.note(
+ui.note("Buffer from backtest errors at SKU × month; pooling regions makes it tighter than summed P90s.")
+ui.method(
     f"Plan = P50 × the chosen quantile of actual ÷ forecast at SKU × month level in the backtest, by forecast "
-    f"size ({PR.multiplier_text(q, level)}). Pooling regions cancels part of the noise, so this is tighter "
-    "than summing row-level P90s."
+    f"size ({PR.multiplier_text(q, level)}). The release month is the delivery month minus the lead time."
 )

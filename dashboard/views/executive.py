@@ -54,18 +54,17 @@ ui.kpis(
 measure = st.segmented_control("Measure", ["Units", "Revenue"], default="Units", label_visibility="collapsed")
 ui.chart(CH.timeline(hm, fm, "revenue" if measure == "Revenue" else "units", height=400))
 ui.note(
-    "History is unconstrained demand: requested units where a stockout was recorded (the red sliver is what "
-    "shipments missed). Revenue = P50 units × list price with the announced 1-January increases."
+    "History is requested demand: the red sliver is what stockouts kept from shipping. Revenue = P50 units × "
+    "list price, including the announced 1-January increases."
 )
 
 # ---------------------------------------------------------------- findings
 _, ex = EX.exception_list(h, f, D.apply(D.register()), w)
 card = D.model_card()
-price = f_rev / f_units if f_units else 0.0
 items = [
     x
     for x in [
-        FD.error_avoided(bt, price),
+        FD.error_avoided(bt),
         FD.prebuy(card["prebuy_log_per_pct"], w),
         FD.ev_shift(h, f, w),
         FD.customer_events(f, D.events()),
@@ -76,13 +75,13 @@ items = [
 ]
 if items:
     scope = "the selected series" if any(D.active_filters().values()) else "all series"
-    ui.section("Key findings", f"Computed for {scope}. Each links to the page with the evidence.")
+    ui.section("Key findings", f"Computed for {scope}; each links to its evidence.")
     ui.findings(items)
 
 # ---------------------------------------------------------------- mix
 ui.section(
     "Where the forecast volume is",
-    "Share of forecast units, and the change in average monthly demand versus the last 12 months.",
+    "Bars: share of forecast units. Grey figure: change in monthly demand against the last 12 months.",
 )
 lo, hi = w.recent(12)
 h_last = h[h["Date"].between(lo, hi)]
