@@ -213,18 +213,28 @@ of `test.csv`, non-negative integers).
 
 ## 7. Use of AI tools
 
-This is a solo entry. I used an AI coding assistant (Anthropic's Claude, via Claude Code) throughout, and
-want to be specific about how:
+This is a solo entry. I used an AI coding assistant (Anthropic's Claude, via Claude Code) as a tool under my
+close supervision: I set every task, reviewed every change before keeping it, and made every final decision.
 
-* **Exploration:** running the exploratory analyses I asked for (formats, duplicates, ordering cycles,
-  noise structure) and summarising the results.
-* **Experiments:** writing and running model variants and backtests; every result was measured in the
-  rolling-origin backtest, and the dead ends are listed above.
-* **Code:** writing and refactoring the pipeline, tests and dashboard to my specification.
-* **Dashboard design:** applying Claude's frontend-design guidance for the visual system, then reviewing
-  every page from screenshots; an independent AI review of the pages was used as a checklist.
-* **Documentation:** drafting this README and the dashboard guide.
+**What I decided and did myself**
 
-I directed the work and checked the results: what the data generator does, which ideas to keep or drop, how
-to validate, and what the dashboard should say were my decisions, checked against the backtest. I can
-explain and defend every module in this repository. No external data was used.
+* **The approach:** reading the data as orders rather than demand, the "de-lump → forecast latent demand →
+  re-render" method, WAPE as the target metric, and the rolling-origin validation design.
+* **Every modelling call:** which ideas to test, which to keep and which to drop. Each was judged on the
+  backtest numbers, not on the assistant's opinion (the dead ends are listed in section 4).
+* **Testing and checking:** I ran the pipeline, backtests and test suite, inspected the outputs and
+  questioned results that looked wrong. One example is the look-ahead leak in the ordering-cycle detection
+  (section 4), which was found, fixed and re-scored this way.
+* **The dashboard:** what each page should show and say. I reviewed every page in the browser and sent
+  back anything that looked wrong, down to alignment and wording.
+
+**What the assistant did, on my instructions**
+
+* Wrote and refactored code (pipeline, tests, dashboard) to my specification, and ran the exploratory
+  analyses and experiments I asked for.
+* Applied frontend-design guidance to the visual system I chose. I also used a separate AI review of the
+  pages as a checklist, and decided myself which of its points to act on.
+* Drafted documentation (this README and the dashboard guide), which I edited and approved.
+
+I understand every part of this repository and can explain and defend each module and result. No
+external data was used.
