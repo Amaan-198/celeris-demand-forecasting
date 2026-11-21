@@ -39,8 +39,11 @@ ui.note(
 out = view.reset_index()[
     ["SKU_ID", "Region", "customer", "at_stake", "change", "run_rate", "fc_month", "tags", "family", "channel"]
 ]
-out["change"] = out["change"] * 100
 out["at_stake"] = out["at_stake"].round().astype(int)
+csv = out.copy()  # the download keeps plain numbers
+# launches have no recent demand: show a dash, not "None" (st.dataframe prints a missing number as None)
+out["change"] = ui.num_text(out["change"] * 100, "{:+.0f}%")
+out["run_rate"] = ui.num_text(out["run_rate"], "{:,.1f}")
 ui.table(
     out.drop(columns="channel"),  # channel stays in the CSV; the table must fit the page width
     14,
@@ -49,13 +52,13 @@ ui.table(
         "Region": st.column_config.TextColumn("region", width=145),
         "customer": st.column_config.TextColumn(width=165),
         "at_stake": st.column_config.NumberColumn("units at stake", format="localized", width=95),
-        "change": st.column_config.NumberColumn("change", format="%+.0f%%", width=65),
-        "run_rate": st.column_config.NumberColumn(
-            "recent / month", format="%.1f", help="average of the last 12 months", width=95
+        "change": st.column_config.TextColumn("change", alignment="right", width=65),
+        "run_rate": st.column_config.TextColumn(
+            "recent / month", alignment="right", help="average of the last 12 months", width=95
         ),
         "fc_month": st.column_config.NumberColumn("forecast / month", format="%.1f", width=105),
         "tags": st.column_config.TextColumn("why", width=200),
         "family": st.column_config.TextColumn(width=175),
     },
 )
-st.download_button("Download this list (CSV)", out.to_csv(index=False).encode(), "planner_exceptions.csv", "text/csv")
+st.download_button("Download this list (CSV)", csv.to_csv(index=False).encode(), "planner_exceptions.csv", "text/csv")

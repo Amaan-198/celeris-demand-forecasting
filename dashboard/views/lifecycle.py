@@ -55,6 +55,14 @@ OLD, NEW = T.SERIES[1], T.SERIES[2]  # predecessor / successor, same on every ch
 for sku_id, color, role in [(r.Replaces_SKU, OLD, "predecessor"), (r.SKU_ID, NEW, "successor")]:
     hh = h[h["SKU_ID"] == sku_id].groupby("Date")["Demand"].sum()
     ff = f[f["SKU_ID"] == sku_id].groupby("Date")["P50"].sum()
+    # draw the forecast only while the SKU is on sale (no line of zeros before launch / after end of life)
+    launch, eol = sk.set_index("SKU_ID").loc[sku_id, ["Launch_Date", "EOL_Date"]]
+    if isinstance(launch, str):
+        ff = ff[ff.index >= launch]
+    if isinstance(eol, str):
+        ff = ff[ff.index <= eol]
+    if len(hh) and len(ff) and pd.Period(hh.index[-1], "M") + 1 == pd.Period(ff.index[0], "M"):
+        ff = pd.concat([hh.iloc[-1:], ff])  # start the dashed line at the last actual month
     top = max(top, hh.max() if len(hh) else 0, ff.max() if len(ff) else 0)
     lines.append((sku_id, color, role, hh, ff))
 CH.add_projection_zone(fig, pd.Series(pd.date_range(w.start, w.end, freq="MS")), top * 1.12)
@@ -114,6 +122,7 @@ fig.update_layout(
     height=400,
     title="Units per month, all regions",
     yaxis=dict(rangemode="tozero"),
+    margin=dict(r=90),  # room for the later event label, right of its line near the end of the window
     xaxis=dict(
         range=[
             pd.Timestamp(h["Date"].min() if not r.future else w.shift(-36)),
@@ -140,7 +149,7 @@ with c1:
     fig.add_hline(y=1, line=dict(color=T.INK2, width=1, dash="dot"))
     fig.update_layout(
         height=270,
-        title="Launch ramp, learned from recent launches",
+        title="Launch ramp",
         hovermode="closest",
         xaxis=dict(title="months since launch", dtick=1, showspikes=False),
         yaxis=dict(tickformat=".0%", range=[0, 1.1]),
@@ -158,7 +167,7 @@ with c2:
     fig.add_hline(y=1, line=dict(color=T.INK2, width=1, dash="dot"))
     fig.update_layout(
         height=270,
-        title="Phase-out before end of life, learned from six past EOLs",
+        title="Phase-out before end of life",
         hovermode="closest",
         xaxis=dict(title="months relative to the end-of-life month", dtick=1, showspikes=False),
         yaxis=dict(tickformat=".0%", range=[0, 1.1]),

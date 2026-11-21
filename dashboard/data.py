@@ -208,7 +208,7 @@ PLACEHOLDER = {
 
 def filter_bar() -> None:
     """One row of cascading filters shared by every page (state lives in session_state)."""
-    cols = st.columns([1.25, 1, 1, 1, 1.15, 0.42], vertical_alignment="bottom")
+    cols = st.columns([1.25, 1, 1, 1, 1.15, 0.6], vertical_alignment="bottom")  # Reset fits at 150 % zoom
     for col, c in zip(cols, FILTERS):
         key = f"f_{c}"
         opts = _options(c)

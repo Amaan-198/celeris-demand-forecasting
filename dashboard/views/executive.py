@@ -16,6 +16,10 @@ bt = D.apply(D.backtest()[0])
 if h.empty and f.empty:
     st.info("No data for this selection. Clear a filter to see more series.")
     st.stop()
+if f.empty:  # e.g. a SKU replaced before the forecast window: history only
+    st.info("No forecast for this selection: these series ended before the forecast window.")
+    ui.chart(CH.timeline(CH.monthly(h, ["Units_Sold", "Demand", "Revenue_USD"]), pd.DataFrame(), "units", height=400))
+    st.stop()
 
 hm = CH.monthly(h, ["Units_Sold", "Demand", "Revenue_USD"])
 fm = f.groupby("Date")[["P50", "P10", "P90", "Revenue_Forecast_USD"]].sum().reset_index()
@@ -85,11 +89,11 @@ ui.section(
 )
 lo, hi = w.recent(12)
 h_last = h[h["Date"].between(lo, hi)]
-c1, c2, c3 = st.columns([1.15, 1, 0.9], gap="medium")
-with c1:
-    ui.chart(CH.mix_bars(h_last, f, "Product_Family", "Product family"))
-with c2:
-    ui.chart(CH.mix_bars(h_last, f, "Region", "Region"))
-with c3:
-    ui.chart(CH.mix_bars(h_last, f, "Sales_Channel", "Channel"))
-    ui.chart(CH.mix_bars(h_last, f, "Powertrain", "Powertrain"))
+# two per row: long category names and the share/change labels both need width (at 150 % zoom too)
+for pair in [
+    [("Product_Family", "Product family"), ("Region", "Region")],
+    [("Sales_Channel", "Channel"), ("Powertrain", "Powertrain")],
+]:
+    for col, (by, title) in zip(st.columns(2, gap="large"), pair):
+        with col:
+            ui.chart(CH.mix_bars(h_last, f, by, title))

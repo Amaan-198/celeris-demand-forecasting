@@ -60,9 +60,28 @@ sel = c1.selectbox(
 cats = list(CAT)  # the chart legend toggles categories
 
 s = h[(h["SKU_ID"] == sel[0]) & (h["Region"] == sel[1])].sort_values("Date")
+# full monthly range, so a month with no units breaks the line instead of being bridged (missing is not zero)
+months = pd.period_range(s["Date"].min(), s["Date"].max(), freq="M").astype(str)
+s = s.set_index("Date").reindex(months).rename_axis("Date").reset_index()
+s["stockout"] = s["stockout"].fillna(False).astype(bool)
 s = s.assign(dt=pd.to_datetime(s["Date"]))
+gap = s.loc[s["Units_Sold"].isna() & ~s["stockout"], "Date"]
 a = series_reg[(series_reg["SKU_ID"] == sel[0]) & (series_reg["Region"] == sel[1])]
+top = float(s["Demand"].max()) if s["Demand"].notna().any() else 1.0
 fig = go.Figure()
+if len(gap):  # light band per missing month, with the register's reason on hover
+    why = a[a["Date_From"].isin(gap)].groupby("Date_From")["reason"].first()
+    fig.add_trace(
+        go.Bar(
+            x=pd.to_datetime(gap),
+            y=[top * 1.06] * len(gap),
+            width=28 * 24 * 3600 * 1000,
+            marker=dict(color=T.GRID, line=dict(width=0)),
+            name="Units missing (not zero)",
+            customdata=gap.map(why).fillna("no record for this month"),
+            hovertemplate="%{x|%b %Y}: units missing<br>%{customdata}<extra></extra>",
+        )
+    )
 fig.add_trace(
     go.Scatter(
         x=s["dt"],
@@ -90,15 +109,17 @@ if s["stockout"].any():
 yv = s.set_index("Date")["Demand"]
 for c in cats:
     d = a[a["category"] == c].copy()
+    d["y"] = d["Date_From"].map(yv)
+    d = d.dropna(subset=["y"])  # entries in missing months are explained by the band, not drawn at 0
     if d.empty:
         continue
-    d["y"] = d["Date_From"].map(yv).fillna(0)
     fig.add_trace(
         go.Scatter(
             x=pd.to_datetime(d["Date_From"]),
             y=d["y"],
             mode="markers",
             name=CAT[c][0],
+            cliponaxis=False,
             marker=dict(size=10, color=CAT[c][1], symbol=CAT[c][2], line=dict(color="white", width=1.5)),
             customdata=d[["type", "reason", "action"]].fillna("").map(lambda v: str(v).replace("_", " ")),
             hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>Action: %{customdata[2]}<extra></extra>",
@@ -109,7 +130,8 @@ fig.update_layout(
     hovermode="closest",
     title=f"{sel[0]} in {sel[1]}",
     xaxis=dict(type="date"),
-    yaxis=dict(rangemode="tozero"),
+    yaxis=dict(range=[-top * 0.05, top * 1.08]),  # room below zero: markers at 0 sit above the axis line
+    barmode="overlay",
 )
 ui.chart(fig)
 facts = reg[

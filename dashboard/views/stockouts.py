@@ -64,15 +64,17 @@ fig.add_trace(
 for e in D.events().query("Event_Type == 'Supply Constraint'").itertuples():  # from the events calendar
     a, b = pd.Period(e.Start_Month, "M"), pd.Period(e.End_Month, "M")
     fig.add_vrect(x0=a.start_time, x1=b.end_time, fillcolor=T.GRID, opacity=0.7, line_width=0, layer="below")
-    fig.add_annotation(
+    fig.add_annotation(  # bottom of the band: the lines run through its upper part
         x=a.start_time,
-        y=1,
+        y=0,
         yref="paper",
         showarrow=False,
         xanchor="left",
-        yanchor="top",
+        yanchor="bottom",
         xshift=4,
-        text=f"{e.Scope_Value}: supply allocation, {a.strftime('%b %Y')} – {b.strftime('%b %Y')}",
+        yshift=4,
+        text=f"{e.Scope_Value}<br>supply allocation<br>{a.strftime('%b %Y')} – {b.strftime('%b %Y')}",
+        align="left",
         font=dict(size=11, color=T.INK2),
     )
 fig.update_layout(height=340, yaxis=dict(rangemode="tozero"))

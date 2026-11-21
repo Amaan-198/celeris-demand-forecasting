@@ -65,8 +65,9 @@ def prebuy(prebuy_log_per_pct: dict, w: Window) -> Finding | None:
     pct = PRICE_INCREASE[jan.year]
     dec, jn = (np.exp(prebuy_log_per_pct[m] * pct) - 1 for m in ("Dec", "Jan"))
     return Finding(
-        f"{jn:+.0%} in January {jan.year}",
-        f"after the {pct:.1f}% price increase, following a {dec:+.0%} pre-buy in December: plan for the swing.",
+        f"{jn:+.0%} January {jan.year} orders",
+        f" against no price increase: customers pre-buy {dec:+.0%} in December ahead of the {pct:.1f}% "
+        "increase, so plan for the swing.",
         "what_if",
     )
 

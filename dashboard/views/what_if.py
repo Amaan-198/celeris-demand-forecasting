@@ -7,6 +7,7 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.features.drivers import PRICE_INCREASE
 from celeris.planning import scenarios as SC
 
 f = D.apply(D.forecast())
@@ -80,21 +81,22 @@ else:
     pb = card["prebuy_log_per_pct"]
     jan = next((m for m in months if m.endswith("-01") and m > months[0]), months[-1])
     c1, c2 = st.columns([1, 1.4], gap="large")
+    announced = PRICE_INCREASE.get(int(jan[:4]), 0.0)  # what the base forecast assumes
     pct = c1.slider(
         f"Price increase on 1 January {jan[:4]} (%)",
         0.0,
         12.0,
-        4.0,
+        announced,
         0.5,
-        help="Announced in the events calendar as about 4.0%.",
+        help=f"Announced in the events calendar as about {announced:.1f}%.",
     )
     with c2:
         ui.note(
             "Customers buy ahead in November–December and order less in January–February, in proportion to "
             "the increase."
         )
-    scen["scenario"] = SC.price_log_effect(f, pb, pct, 4.0, jan)
-    what = f"{pct:.1f}% increase on 1 January {jan[:4]} instead of 4.0%"
+    scen["scenario"] = SC.price_log_effect(f, pb, pct, announced, jan)
+    what = f"{pct:.1f}% increase on 1 January {jan[:4]} instead of {announced:.1f}%"
     how = "Uses the pre-buy effects the forecast model learned from the 2019–2026 price increases (2% to 9%)."
     method = (
         f"Learned effect per percentage point of increase: Nov {pb['Nov']:+.1%}, Dec {pb['Dec']:+.1%}, "

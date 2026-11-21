@@ -83,7 +83,7 @@ fig.update_layout(
     hovermode="closest",
     xaxis=dict(side="top", showspikes=False, tickangle=0),
     yaxis=dict(autorange="reversed", ticksuffix="  "),
-    margin=dict(t=40),
+    margin=dict(t=72),  # two-line column labels on top, below the toolbar line
 )
 ui.chart(fig)
 
@@ -141,7 +141,7 @@ with c2:
     fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
     fig.update_layout(
         height=280,
-        title=f"{fam} and {short[ind].lower()}: correlation by lag",
+        title="Correlation by lag",  # family and indicator are in the pickers beside it
         xaxis=dict(title="indicator leads by (months)", dtick=1, showspikes=False),
         yaxis=dict(range=[-1, 1]),
         hovermode="closest",
@@ -187,15 +187,6 @@ fig.add_trace(
         hoverinfo="skip",
         showlegend=False,
     )
-)
-fig.add_annotation(
-    x=MAX_LEAD * 0.55,
-    y=MAX_LEAD * 0.5,
-    text="same lag in both periods",
-    showarrow=False,
-    textangle=-38,
-    font=dict(size=11, color=T.INK2),
-    yshift=10,
 )
 fig.update_layout(
     height=420,

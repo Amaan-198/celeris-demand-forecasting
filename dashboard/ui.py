@@ -60,6 +60,38 @@ def drop_empty(df, keep: tuple = ()):
     return df[[c for c in df.columns if c in keep or df[c].notna().any()]]
 
 
+TOOLBAR_STRIP, LEGEND_ROW = 30, 34  # px: title + toolbar line; legend line just above the plot
+
+
+def _top_legend(fig) -> bool:
+    """Does the figure draw a legend in the top margin (the template's horizontal legend)?"""
+    if fig.layout.showlegend is False:
+        return False
+    if fig.layout.legend.y is not None and fig.layout.legend.y < 1:
+        return False
+    items = [t for t in fig.data if t.type not in ("heatmap", "treemap") and t.showlegend is not False]
+    return fig.layout.showlegend is True or any(t.showlegend for t in items) or len(items) > 1
+
+
+def reserve_top(fig) -> None:
+    """Keep the plot toolbar (top right, on hover) clear of the legend and the data: the top margin holds
+    one line for the title and toolbar, plus one for the legend when there is one."""
+    if fig.data and fig.data[0].type == "treemap":
+        return  # the treemap's own path bar takes the top line
+    t = fig.layout.margin.t if fig.layout.margin.t is not None else 44
+    legend = _top_legend(fig)
+    names = [str(tr.name or "") for tr in fig.data if tr.showlegend is not False and tr.name]
+    short = sum(40 + 7 * len(n) for n in names) <= 420  # px estimate; must fit beside the toolbar at 150 % zoom
+    if legend and short and not fig.layout.title.text and not fig.layout.xaxis.rangeselector.buttons:
+        # no title: the legend takes the toolbar's line, on the left (the toolbar is on the right)
+        fig.update_layout(legend=dict(x=0, xanchor="left"))
+        need = LEGEND_ROW
+    else:
+        need = TOOLBAR_STRIP + (LEGEND_ROW if legend else 0)
+    if t < need:
+        fig.update_layout(margin=dict(t=need))
+
+
 def chart(fig, key: str | None = None, select: bool = False):
     """Plotly chart on the shared chrome. With ``select`` (needs ``key``) a click selects points
     and the selection event is returned."""
@@ -69,6 +101,7 @@ def chart(fig, key: str | None = None, select: bool = False):
                 x=0.012, xanchor="left", xref="container", font=dict(size=13.5, color=T.INK, family=T.FONT, weight=600)
             )
         )
+    reserve_top(fig)
     kw = dict(on_select="rerun", selection_mode="points") if select else {}
     return st.plotly_chart(fig, width="stretch", config=T.PLOT_CONFIG, key=key, theme=None, **kw)
 

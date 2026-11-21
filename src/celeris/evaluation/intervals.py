@@ -35,9 +35,10 @@ class IntervalModel:
         pred = np.asarray(pred, dtype=float)
         r = self.q[np.searchsorted(self.edges, pred)]
         pos = pred > 0.5
-        return pd.DataFrame(
-            {"P10": np.where(pos, pred * r[:, 0], 0.0), "P50": pred, "P90": np.where(pos, pred * r[:, 2], 0.0)}
-        )
+        p10 = np.where(pos, pred * r[:, 0], 0.0)
+        p90 = np.where(pos, pred * r[:, 2], 0.0)
+        # tiny forecasts (<= 0.5, submitted as 0) keep P10 <= P50 <= P90
+        return pd.DataFrame({"P10": np.minimum(p10, pred), "P50": pred, "P90": np.maximum(p90, pred)})
 
     def coverage(self, bt: pd.DataFrame) -> dict:
         iv = self.apply(bt["pred"].to_numpy())

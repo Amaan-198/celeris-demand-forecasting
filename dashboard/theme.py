@@ -115,7 +115,8 @@ pio.templates.default = "celeris"
 
 PLOT_CONFIG = {
     "displaylogo": False,
-    "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"],
+    # zoom, reset and download only: a short toolbar that fits beside a title
+    "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d", "pan2d", "zoomIn2d", "zoomOut2d"],
     "toImageButtonOptions": {"format": "png", "scale": 2},
 }
 
@@ -159,6 +160,12 @@ h3 { font-size: 1.12rem !important; font-weight: 600 !important; color: %(ink)s;
               text-overflow: ellipsis; }
 .readout .s b { color: %(ink)s; font-weight: 500; }
 .readout .cell.lead .v { color: %(blue)s; }
+/* narrow screens / high zoom: 2 x 2 strip so labels and figures keep one line and stay aligned */
+@media (max-width: 1100px) {  /* four-figure strips only; three figures still fit on one row */
+  .readout:has(.cell:nth-child(4)) { grid-template-columns: repeat(2, 1fr); }
+  .readout:has(.cell:nth-child(4)) .cell:nth-child(odd) { padding-left: 0; border-left: none; }
+  .readout:has(.cell:nth-child(4)) .cell:nth-child(n+3) { border-top: 1px solid %(rule)s; }
+}
 
 [data-testid="stExpander"] summary p { font-size: 0.82rem; color: %(ink2)s; }
 [data-testid="stExpander"] details { border-color: %(rule)s; }

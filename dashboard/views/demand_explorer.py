@@ -16,8 +16,9 @@ sk = D.sku_master().set_index("SKU_ID")
 w = D.window()
 lo, hi = w.recent(12)
 recent = h[h["Date"].between(lo, hi)]
-n_series = h.groupby(["SKU_ID", "Region"]).ngroups
-n_ended = n_series - D.apply(D.forecast()).groupby(["SKU_ID", "Region"]).ngroups
+hist_keys = h.groupby(["SKU_ID", "Region"]).size().index
+n_series = len(hist_keys)
+n_ended = int((~hist_keys.isin(D.apply(D.forecast()).groupby(["SKU_ID", "Region"]).size().index)).sum())
 ui.kpis(
     [
         (
@@ -31,7 +32,11 @@ ui.kpis(
             f"incl. {n_ended} ended before the forecast" if n_ended > 0 else f"{h['SKU_ID'].nunique():,} SKUs",
         ),
         ("Customers", f"{h['Customer_Name'].nunique()}", f"{h['Sales_Channel'].nunique()} channels"),
-        ("Zero-order months", f"{(recent['Units_Sold'] == 0).mean():.0%}", "of series-months in the last year"),
+        (
+            "Zero-order months",
+            f"{(recent['Units_Sold'] == 0).mean():.0%}" if len(recent) else "–",
+            "of series-months in the last year",
+        ),
     ]
 )
 
@@ -149,7 +154,12 @@ with c2:
             hovertemplate="%{x} %{y}: %{z:.0%} of series ordered nothing<extra></extra>",
         )
     )
-    fig.update_layout(height=290, yaxis=dict(autorange="reversed"), hovermode="closest", xaxis=dict(showspikes=False))
+    fig.update_layout(
+        height=290,
+        yaxis=dict(autorange="reversed"),
+        hovermode="closest",
+        xaxis=dict(showspikes=False, tickangle=0, tickfont=dict(size=10.5)),  # months stay horizontal when narrow
+    )
     ui.chart(fig)
     ui.note("Off-cycle months of bi-monthly and quarterly buyers are zeros. A missing row is not a zero.")
 
@@ -190,22 +200,23 @@ show = tab[
         "Replaces_SKU",
     ]
 ].sort_values(["SKU_ID", "Region"])
+show["CV2"] = ui.num_text(show["CV2"], "{:.2f}")  # too few orders: dash, not "None"
 ui.table(
     ui.dashes(show),
     10,
     column_config={
-        "Customer_Name": "customer",
-        "Sales_Channel": "channel",
-        "sbc_class": "class",
-        "ADI": st.column_config.NumberColumn("ADI", format="%.2f", help="average months between orders"),
-        "CV2": st.column_config.NumberColumn("CV²", format="%.2f", help="variability of order sizes"),
-        "Launch_Date": "launch",
-        "EOL_Date": "end of life",
-        "Lifecycle_Status": "status",
-        "Replaces_SKU": "replaces",
-        "SKU_ID": "SKU",
-        "Region": "region",
-        "Powertrain": "powertrain",
-        "cycle": "ordering cycle",
+        "SKU_ID": st.column_config.TextColumn("SKU", width=75),
+        "Region": st.column_config.TextColumn("region", width=130),
+        "Customer_Name": st.column_config.TextColumn("customer", width=150),
+        "Sales_Channel": st.column_config.TextColumn("channel", width=110),
+        "Powertrain": st.column_config.TextColumn("powertrain", width=80),
+        "cycle": st.column_config.TextColumn("ordering cycle", width=115),
+        "sbc_class": st.column_config.TextColumn("class", width=80),
+        "ADI": st.column_config.NumberColumn("ADI", format="%.2f", help="average months between orders", width=50),
+        "CV2": st.column_config.TextColumn("CV²", alignment="right", help="variability of order sizes", width=50),
+        "Launch_Date": st.column_config.TextColumn("launch", width=70),
+        "EOL_Date": st.column_config.TextColumn("end of life", width=75),
+        "Lifecycle_Status": st.column_config.TextColumn("status", width=65),
+        "Replaces_SKU": st.column_config.TextColumn("replaces", width=75),
     },
 )

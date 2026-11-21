@@ -74,6 +74,7 @@ class LGBMForecaster(Forecaster):
         params: dict | None = None,
         num_rounds: int = 600,
         seed: int = 0,
+        n_seeds: int = 1,
     ):
         self.stride, self.first_origin, self.horizon = stride, first_origin, horizon
         self.params = {
@@ -91,6 +92,7 @@ class LGBMForecaster(Forecaster):
             **(params or {}),
         }
         self.num_rounds = num_rounds
+        self.n_seeds = max(1, int(n_seeds))  # models averaged (bagging/feature sampling differ by seed)
 
     # ------------------------------------------------------------------ matrices
     def _prepare(self, hist: pd.DataFrame):
@@ -218,7 +220,12 @@ class LGBMForecaster(Forecaster):
         X = self._features(M, s_idx, o, Tt)
         lvl = M["lvl"][s_idx, o]
         ds = lgb.Dataset(X, label=y / lvl, weight=lvl, categorical_feature=CATS, free_raw_data=False)
-        self.model = lgb.train(self.params, ds, num_boost_round=self.num_rounds)
+        seed0 = self.params["seed"]
+        self.models = [
+            lgb.train({**self.params, "seed": seed0 + i}, ds, num_boost_round=self.num_rounds)
+            for i in range(self.n_seeds)
+        ]
+        self.model = self.models[0]
         self.n_train = len(y)
         return self
 
@@ -232,7 +239,7 @@ class LGBMForecaster(Forecaster):
         good = ~np.isnan(lv) & (lv > 0) & (M["reg"][si, t0] >= 0) & ~M["lost"][si]
         Tk = keys["t"].to_numpy()[ok][good]
         Xp = self._features(M, si[good], np.full(good.sum(), t0), Tk)
-        p = np.clip(self.model.predict(Xp), 0, None) * lv[good]
+        p = np.clip(np.mean([m.predict(Xp) for m in self.models], axis=0), 0, None) * lv[good]
         eol = M["eol_t"][si[good]]
         p = np.where(Tk > eol, 0.0, p)
         tmp = np.zeros(ok.sum())
@@ -245,5 +252,6 @@ class LGBMForecaster(Forecaster):
         return {
             "training_rows": int(self.n_train),
             "num_rounds": self.num_rounds,
+            "n_seeds": self.n_seeds,
             "feature_importance_gain_share": (imp / imp.sum()).round(4).sort_values(ascending=False).to_dict(),
         }

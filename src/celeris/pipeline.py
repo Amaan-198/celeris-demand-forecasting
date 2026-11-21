@@ -116,13 +116,22 @@ def _loo_blend(res: pd.DataFrame, a: str, b: str, grid=np.arange(0, 0.61, 0.05))
     """Honest blend score: the weight on ``b`` is chosen on the other origins, scored on the held-out one."""
     if a not in res or b not in res:
         return {}
+    # rows where the final model kept the structural forecast alone (known future events): the
+    # same rule as the ensemble, so the honest score is for the model actually used
+    known = pd.Series(
+        np.isclose(res["pred"], res[a]) & ~np.isclose(res[a], res[b]) if "pred" in res else False, index=res.index
+    )
+
+    def blend(d, w):
+        return np.where(known.loc[d.index], d[a], (1 - w) * d[a] + w * d[b])
+
     ys, fs, chosen = [], [], {}
     for o in res["origin"].unique():
         tr, te = res[res["origin"] != o], res[res["origin"] == o]
-        w = grid[np.argmin([B.wape(tr.truth, (1 - w) * tr[a] + w * tr[b]) for w in grid])]
+        w = grid[np.argmin([B.wape(tr.truth, blend(tr, w)) for w in grid])]
         chosen[o] = round(float(w), 2)
         ys.append(te.truth.to_numpy())
-        fs.append(((1 - w) * te[a] + w * te[b]).to_numpy())
+        fs.append(blend(te, w))
     y, f = np.concatenate(ys), np.concatenate(fs)
     return {"wape": B.wape(y, f), "bias": B.bias(y, f), "weight_on_" + b: chosen}
 

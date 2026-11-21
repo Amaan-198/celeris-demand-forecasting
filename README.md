@@ -21,8 +21,9 @@ The competition data is not in the repository: put the six CSV files in `data/ra
    one order covers several months of demand. Forecasting the monthly demand behind the orders and
    re-collecting it into order months is the core of the method: error falls from 38 % (repeat last year)
    to 27 %.
-2. **Pre-buying around price increases:** orders fall about 18 % in January 2027 after the 4.5 % increase,
-   following a +9 % pre-buy in December. Plan supply for the swing, not the average.
+2. **Pre-buying around price increases:** against a year with no increase, the 4.5 % increase on 1 January
+   2027 pulls orders into December (+9 %) out of January (−18 %). Each percentage point moves about 4 % of
+   January orders; plan supply for the swing, not the average.
 3. **EV parts +15 %, ICE parts −6 %** in monthly demand over the forecast window against the last 12 months;
    EV growth slows because the EV adoption index levels off.
 4. **Orion's North American retooling (Jul–Aug 2027)** removes about 82 % of the affected series' demand
@@ -163,7 +164,7 @@ Forecast & accuracy; all seven optional views from the brief are there too, plus
   use the forecast model's own fitted effects.
 * History and forecast share one timeline; the forecast window is hatched (the drafting convention for
   a projection) on every chart that reaches into it. In charts, blue is the forecast, graphite and grey
-  are history, amber marks something a planner should act on, and violet is a what-if scenario; product
+  are history, amber marks something to act on or that was wrong (exceptions, overdue orders, corrected raw values), and violet is a what-if scenario; product
   families keep one fixed colour from a colour-blind-safe palette. Method details (formulas, test scores)
   sit in a collapsed *Method* box under the chart they explain.
 * Every number is read from the pipeline outputs; nothing is typed in by hand.

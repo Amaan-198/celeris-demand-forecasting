@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -32,6 +31,13 @@ fm = f.groupby("Date")[["P50", "P10", "P90"]].sum().reset_index()
 fm = aggregate_band(bt, fm)
 fm["Date"] = pd.to_datetime(fm["Date"])
 
+# backtest design, from the backtest itself (not typed in)
+ORIGINS = sorted(bt_all["origin"].unique())
+HORIZON = int(metrics.get("horizon", bt_all["h"].max()))
+N_WORD = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}.get(len(ORIGINS), str(len(ORIGINS)))
+SPAN = f"{ORIGINS[0][:4]}–{ORIGINS[-1][:4]}"
+LAST_H = int(bt_all.loc[bt_all["origin"] == ORIGINS[-1], "h"].max())
+
 if len(bt):
     w, b = wape(bt.truth, bt.pred), bias(bt.truth, bt.pred)
     wn = wape(bt.truth, bt.pred_seasonal_naive)
@@ -40,27 +46,30 @@ if len(bt):
         [
             ("Backtest error (WAPE)", f"{w * 100:.1f}%", f"{(1 - w / wn) * 100:.0f}% lower than seasonal naive", True),
             ("Bias", f"{b * 100:+.1f}%", "below actuals on average" if b < 0 else "above actuals on average"),
-            ("Rows scored", f"{len(bt):,}", "4 origins × up to 19 months"),
+            ("Rows scored", f"{len(bt):,}", f"{len(ORIGINS)} origins × up to {HORIZON} months"),
             (
                 "WAPE, blend weight out of sample",
-                f"{loo.get('wape', float('nan')) * 100:.1f}%",
-                "weight picked on the other three origins",
+                f"{loo['wape'] * 100:.1f}%" if "wape" in loo else "–",
+                "all series; weight picked on the other origins"
+                if any(D.active_filters().values())
+                else "weight picked on the other origins",
             ),
         ]
     )
 fig = CH.timeline(hm, fm, "units", height=380)
-CH.add_backtest_paths(fig, bt)
+CH.add_backtest_paths(fig, bt, anchor=hm.set_index("Date")["Demand"])
 ui.chart(fig)
 ui.note(
-    "Dotted line: what the method forecast from each October origin (2022–2025) for the next 12 months, "
-    "drawn over what actually happened. Scores below use the full 19 months from each origin."
+    f"Dotted line: what the method forecast from each October origin ({SPAN}) for the next 12 months, "
+    f"drawn over what actually happened. Scores below use the full {HORIZON} months from each origin."
 )
 
 # ---------------------------------------------------------------- method
 ui.section(
-    "Validation: four October origins, 19 months ahead, nothing from the future",
-    "From each origin (2022–2025) the next 19 months are forecast with only what was known then, and scored "
-    "against requested demand. The 2025 origin has 12 months of actuals so far.",
+    f"Validation: {N_WORD} October origins, {HORIZON} months ahead, nothing from the future",
+    f"From each origin ({SPAN}) the next {HORIZON} months are forecast with only what was known then, and scored "
+    "against requested demand."
+    + (f" The {ORIGINS[-1][:4]} origin has {LAST_H} months of actuals so far." if LAST_H < HORIZON else ""),
 )
 ui.method(
     "WAPE = Σ|actual − forecast| ÷ Σ actual; bias = Σ(forecast − actual) ÷ Σ actual, over all scored rows. "
@@ -138,7 +147,7 @@ def by(col: str) -> pd.DataFrame:
 
 def wape_bias(d: pd.DataFrame, col: str, title: str) -> go.Figure:
     d = d.sort_values("wape")
-    fig = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], horizontal_spacing=0.07)
+    fig = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], horizontal_spacing=0.12)
     fig.add_trace(
         go.Bar(
             x=d["wape"],
@@ -376,29 +385,13 @@ fig.update_layout(
 ui.chart(fig, key="replay")
 
 # ---------------------------------------------------------------- hierarchy coherence
-tot = f["P50"].sum()
-lv = {"Submission rows (SKU × region × month)": tot}
-for c, n in [
-    ("Product_Family", "Product family"),
-    ("Business_Unit", "Business unit"),
-    ("Region", "Region"),
-    ("Sales_Channel", "Channel"),
-    ("Customer_Name", "Customer"),
-]:
-    lv[f"Σ over {n.lower()} ({f[c].nunique()})"] = f.groupby(c)["P50"].sum().sum()
-chk = pd.DataFrame({"level": list(lv), "forecast units (P50)": list(lv.values())})
-diff = chk["forecast units (P50)"] - tot
-chk["difference"] = np.where(diff.abs() < 0.5, 0, diff.round()).astype(int)
+# bottom-up: every total is a sum of submitted rows. The one real gap is rounding each row to an integer.
+tot, sub = f["P50"].sum(), int(f["Units_Sold_Forecast"].sum())
 ui.section(
-    f"Forecasts add up: every level sums to {tot:,.0f} units, largest difference {chk['difference'].abs().max():,}",
-    "Forecasts are made bottom-up per SKU × region × month. Ranges are not summed (a sum of P90s is far too "
-    "wide): aggregate P10/P90 come from the backtest errors of the same aggregate.",
+    f"Forecasts are bottom-up: {sub:,} units submitted, {sub - tot:+,.0f} against the unrounded P50 from rounding"
+    if len(f)
+    else "Forecasts are bottom-up",
+    "Every family, region, channel or customer total is a sum of the same SKU × region × month rows. Ranges are "
+    "not summed (a sum of P90s is far too wide): aggregate P10/P90 come from the backtest errors of the same "
+    "aggregate.",
 )
-with st.expander("Totals by level"):
-    ui.table(
-        chk.round({"forecast units (P50)": 0}),
-        column_config={
-            "forecast units (P50)": st.column_config.NumberColumn(format="localized"),
-            "difference": st.column_config.NumberColumn("difference (units)", format="%d"),
-        },
-    )

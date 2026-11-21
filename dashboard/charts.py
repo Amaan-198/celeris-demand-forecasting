@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -88,21 +90,29 @@ def zone_to_back(fig: go.Figure) -> None:
     fig.data = tuple(zone + [t for t in fig.data if t.name != "forecast window"])
 
 
-def add_backtest_paths(fig: go.Figure, bt: pd.DataFrame, col: str = "pred", max_h: int = 12) -> None:
+def add_backtest_paths(
+    fig: go.Figure, bt: pd.DataFrame, col: str = "pred", max_h: int = 12, anchor: pd.Series | None = None
+) -> None:
     """Overlay what the method forecast from each backtest origin on the history timeline.
-    Origins are a year apart, so the first ``max_h`` = 12 months of each tile without overlap."""
+    Origins are a year apart, so the first ``max_h`` = 12 months of each tile without overlap.
+    ``anchor`` (history by month) starts each path at the actual value in its origin month, so a
+    path reads as "forecast made here" rather than as a gap in the line."""
     bt = bt[bt["h"] <= max_h]
     if bt.empty:
         return
     a = bt.groupby(["origin", "Date"])[col].sum().reset_index()
     for i, (o, d) in enumerate(a.groupby("origin")):
+        x, y = pd.to_datetime(d["Date"]).tolist(), d[col].tolist()
+        t0 = pd.Timestamp(o)
+        if anchor is not None and t0 in anchor.index:
+            x, y = [t0, *x], [float(anchor[t0]), *y]
         fig.add_trace(
             go.Scatter(
-                x=pd.to_datetime(d["Date"]),
-                y=d[col],
+                x=x,
+                y=y,
                 mode="lines",
                 legendgroup="bt",
-                name="Backtest, 1–12 months ahead",
+                name="Backtest forecasts",
                 showlegend=i == 0,
                 line=dict(color=T.FORECAST, width=1.3, dash="dot"),
                 hovertemplate="%{y:,.0f}<extra>forecast made " + str(o) + "</extra>",
@@ -153,7 +163,10 @@ def ranked_bars(
             gridcolor=T.GRID,
         )
     else:
-        xa = dict(visible=False, range=[0, max(v.max(), 1e-9) * 1.22])
+        xa = dict(visible=False, range=[0, max(v.max(), 1e-9) * 1.03])
+    # bar-end labels hang into the right margin, sized to the longest label (a range-based gap is
+    # too small when the chart is narrow, e.g. at 150 % zoom, and the labels get cut off)
+    label_px = 14 + 7 * max((len(re.sub(r"<[^>]+>", "", str(x))) for x in text), default=0)
     fig.update_layout(
         title=title,
         height=height or (56 + 28 * len(v)) + (24 if title else 0),
@@ -161,7 +174,7 @@ def ranked_bars(
         bargap=0.32,
         xaxis=xa,
         yaxis=dict(ticksuffix="  ", showgrid=False),
-        margin=dict(t=44 if title else 8, l=12, r=12, b=24 if signed else 8),
+        margin=dict(t=44 if title else 8, l=12, r=12 if signed else max(12, label_px), b=24 if signed else 8),
     )
     return fig
 
@@ -302,7 +315,6 @@ def mix_bars(hist: pd.DataFrame, fc: pd.DataFrame, by: str, title: str) -> go.Fi
         hovertemplate="<b>%{y}</b><br>share of forecast %{x:.1%}<br>%{customdata[0]:,.0f} → "
         "%{customdata[1]:,.0f} units/month (%{customdata[2]:+.1%})<extra></extra>",
     )
-    fig.update_xaxes(range=[0, d["share"].max() * 1.7])
     return fig
 
 

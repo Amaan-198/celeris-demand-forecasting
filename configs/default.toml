@@ -49,6 +49,7 @@ stride = 2                       # months between training pseudo-origins
 first_origin = 24                # first pseudo-origin (months since 2019-01)
 num_rounds = 600
 seed = 0
+n_seeds = 1                       # LightGBM models averaged over seeds
 
 [lgbm.params]
 objective = "l1"

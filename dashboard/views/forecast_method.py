@@ -32,7 +32,7 @@ present = [c for c in CYCLES if (cand["cycle"] == c).any()]
 if not present:
     st.info("No series with recent orders in this selection.")
     st.stop()
-c1, c2 = st.columns([1.4, 1.6], gap="large", vertical_alignment="bottom")
+c1, c2 = st.columns([2, 1.4], gap="large", vertical_alignment="bottom")  # all four cycles fit at 150 % zoom
 cycle = c1.segmented_control("Ordering cycle", present, default=present[0], format_func=str.capitalize) or present[0]
 pool = cand[cand["cycle"] == cycle].sort_values("vol", ascending=False)
 sel = c2.selectbox(
