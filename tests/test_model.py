@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from celeris.data import panel as P
 from celeris.features import customer_events as CE
@@ -166,3 +167,26 @@ def test_dead_series_is_lost_and_not_dumped():
     )
     cal = S.calendars(hist, S.Params())
     assert bool(cal.loc[("X-001", "Europe"), "lost"])
+
+
+def test_prebuy_threshold_drops_small_increases():
+    from celeris.features.drivers import PRICE_INCREASE, prebuy_features
+
+    t = P.month_index(["2022-12", "2023-01", "2023-12", "2024-01"])  # before the 9 % and the 4.5 % increases
+    all_sizes = prebuy_features(t)
+    big_only = prebuy_features(t, min_pct=6.0)
+    assert all_sizes[0, 1] == PRICE_INCREASE[2023] and all_sizes[2, 1] == PRICE_INCREASE[2024]
+    assert big_only[0, 1] == PRICE_INCREASE[2023] and big_only[1, 2] == PRICE_INCREASE[2023]
+    assert big_only[2].sum() == 0 and big_only[3].sum() == 0
+
+
+def test_pool_adjacent_makes_phase_out_monotone():
+    from celeris.models.structural import pool_adjacent
+
+    v = np.array([-1.0, -0.6, -0.35, -0.27, -0.07, -0.12])  # noise: month 4 above month 5 before EOL
+    out = pool_adjacent(v, np.ones(6))
+    assert np.all(np.diff(out) >= 0)
+    assert out[4] == pytest.approx(-0.095) and out[5] == pytest.approx(-0.095)
+    assert np.allclose(out[:4], v[:4])  # already ordered: unchanged
+    weighted = pool_adjacent(np.array([1.0, 0.0]), np.array([3.0, 1.0]))
+    assert np.allclose(weighted, 0.75)

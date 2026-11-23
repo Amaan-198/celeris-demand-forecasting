@@ -51,12 +51,18 @@ if kind == "Economic indicator":
     for period, label in [(RECENT, "if demand responds as in 2023–26"), (EARLY, "if it responds as in 2019–22")]:
         scen[label] = SC.indicator_log_effect(f, el[period], ind, shock, base_level, start)
     what = f"{NAMES[ind]} {base_level:.1f} → {base_level + shock:.1f} from {w.label(start)}"
-    dropped = {per: SC.implausible(el[per], ind) for per in (RECENT, EARLY)}
-    dropped_txt = "; ".join(f"{', '.join(fams)} ({per.replace('-20', '–')})" for per, fams in dropped.items() if fams)
+
+    def per_period(rule) -> str:
+        found = {per: rule(el[per], ind) for per in (RECENT, EARLY)}
+        return "; ".join(f"{', '.join(fams)} ({per.replace('-20', '–')})" for per, fams in found.items() if fams)
+
+    dropped_txt, weak_txt = per_period(SC.implausible), per_period(SC.weak)
     how = (
         "The range comes from two estimates of each family's response, one from 2019–22 and one from 2023–26; "
-        "neither is in the point forecast."
-        + (f" Links with the wrong economic direction count as no effect: {dropped_txt}." if dropped_txt else "")
+        "neither is in the point forecast. A family at zero has no usable link in that period"
+        + (f": too weak (|r| below {SC.MIN_CORR}) for {weak_txt}" if weak_txt else "")
+        + (f"; the wrong economic direction for {dropped_txt}" if dropped_txt else "")
+        + "."
     )
     method = (
         "Response = each family's year-over-year sensitivity (regression slope) at its strongest lead of 0–6 "
@@ -90,17 +96,30 @@ else:
         0.5,
         help=f"Announced in the events calendar as about {announced:.1f}%.",
     )
+    min_pct = card.get("prebuy_min_pct", 0.0)  # the forecast model's own rule
+    win = D.discoveries()["winters"]
+    hist_w = win[~win["forecast"]]
+    spike = hist_w.loc[(hist_w["dec"] - hist_w["jan"]).idxmax()]
+    rest = hist_w[hist_w["increase"] != spike["increase"]]["increase"]
     with c2:
         ui.note(
-            "Customers buy ahead in November–December and order less in January–February, in proportion to "
-            "the increase."
+            f"In the history only the {spike['increase']:g}% increase of January {int(spike['year'])} moved orders "
+            f"(December up, January down); {rest.min():g}–{rest.max():g}% increases did not. So the model expects "
+            + (
+                f"pre-buying only from {min_pct:g}% up, scaled by the size of the increase; between "
+                f"{rest.max():g}% and {spike['increase']:g}% the history cannot tell."
+                if min_pct > 0
+                else "pre-buying in proportion to every increase."
+            )
         )
-    scen["scenario"] = SC.price_log_effect(f, pb, pct, announced, jan)
+    scen["scenario"] = SC.price_log_effect(f, pb, pct, announced, jan, min_pct)
     what = f"{pct:.1f}% increase on 1 January {jan[:4]} instead of {announced:.1f}%"
-    how = "Uses the pre-buy effects the forecast model learned from the 2019–2026 price increases (2% to 9%)."
+    how = f"Uses the pre-buying the forecast model learned from the {int(spike['year'])} increase" + (
+        f"; below {min_pct:g}% nothing changes." if min_pct > 0 else "."
+    )
     method = (
-        f"Learned effect per percentage point of increase: Nov {pb['Nov']:+.1%}, Dec {pb['Dec']:+.1%}, "
-        f"Jan {pb['Jan']:+.1%}, Feb {pb['Feb']:+.1%}."
+        f"Learned effect per percentage point of an increase of at least {min_pct:g}%: Nov {pb['Nov']:+.1%}, "
+        f"Dec {pb['Dec']:+.1%}, Jan {pb['Jan']:+.1%}, Feb {pb['Feb']:+.1%} (log change in monthly demand)."
     )
 
 for name, eff in scen.items():

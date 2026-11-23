@@ -157,6 +157,16 @@ def _cleaning_gallery(version: tuple, filters: tuple) -> pd.DataFrame:
     return cleaning_examples_mod.gallery(raw_train(), apply(load("train_clean")))
 
 
+def raw_units() -> pd.DataFrame:
+    """Units as delivered for every clean row whose units were fixed (Date, SKU_ID, Region, raw)."""
+    return _raw_units(version("train_raw", "train_clean"))
+
+
+@st.cache_data(show_spinner=False, max_entries=1)
+def _raw_units(version: tuple) -> pd.DataFrame:
+    return cleaning_examples_mod.raw_values(raw_train(), load("train_clean"))
+
+
 def raw_train_profile() -> dict:
     """Before-cleaning profile of the raw extract (label variants, formats, dups)."""
     raw = raw_train()
@@ -166,6 +176,73 @@ def raw_train_profile() -> dict:
     out["dup_record_ids"] = int(raw["Record_ID"].duplicated().sum())
     out["units_missing"] = int(raw["Units_Sold"].isna().sum())
     return out
+
+
+DISCOVERY_INPUTS = (
+    "panel",
+    "forecast_detailed",
+    "latent_demand",
+    "events",
+    "macro_clean",
+    "family_index",
+    "leadlag",
+    "leadlag_stability",
+)
+
+
+def discoveries() -> dict:
+    """Evidence for the *What the data hides* page (whole data set, no filters); computed by
+    celeris/analysis/discoveries.py, cached until a pipeline stage rewrites an input."""
+    return _discoveries(version(*DISCOVERY_INPUTS))
+
+
+@st.cache_data(show_spinner="Measuring the patterns in the history ...", max_entries=1)
+def _discoveries(version: tuple) -> dict:
+    from celeris.analysis import discoveries as X
+    from celeris.analysis.insights import MAX_LEAD, PERIODS
+    from celeris.features.drivers import PRICE_INCREASE
+
+    panel, fc, lat = load("panel"), forecast(), load("latent_demand")
+    w = window()
+    since = w.shift(-48)  # the last four years: after the 2020-21 swing
+    lumps, lump_hist = X.order_lumps(panel, since, bin_width=0.2)
+    out = dict(
+        since=since,
+        lumps=lumps,
+        lump_hist=lump_hist,
+        calendar=X.region_calendar(panel, fc, events()),
+        winters=X.winters(panel, fc, PRICE_INCREASE),
+        powertrain=X.powertrain_shift(lat, panel, fc, w.shift(-70)),
+    )
+    noise, out["noise_stats"] = X.month_to_month(panel, lat, since)
+    out["noise"] = noise
+    stab = load("leadlag_stability")
+    pair = X.unstable_pair(stab, ["ISM_Manufacturing_PMI", "New_Vehicle_Orders_Index", "Auto_Production_YoY_Pct"])
+    if pair is not None:
+        ll = load("leadlag")
+        best = ll[(ll["Product_Family"] == pair[0]) & (ll["indicator"] == pair[1]) & (ll["lag"] <= MAX_LEAD)]
+        lead = int(best.loc[best["corr"].abs().idxmax(), "lag"])
+        fi = load("family_index")
+        fi = fi.set_index(fi.columns[0])  # first column: month
+        pc = X.pair_changes(fi, macro(), pair[0], pair[1], lead)
+        out.update(pair=pair, pair_lead=lead, pair_changes=pc, pair_corr=X.period_corr(pc, PERIODS))
+    return out
+
+
+def zero_months() -> pd.DataFrame:
+    """Zero-demand months with their cause and the filter columns (celeris/analysis/discoveries.py)."""
+    return _zero_months(version("panel", "latent_demand", "anomaly_register", "train_clean"))
+
+
+@st.cache_data(show_spinner=False, max_entries=1)
+def _zero_months(version: tuple) -> pd.DataFrame:
+    from celeris.analysis import discoveries as X
+
+    z = X.zero_month_causes(load("panel"), load("latent_demand"), load("anomaly_register"))
+    meta = history().drop_duplicates(KEY, keep="last").set_index(KEY)  # rows without a customer: series' latest
+    for c in ("Customer_Name", "Sales_Channel", "Product_Family"):
+        z[c] = z[c].fillna(pd.Series(z.set_index(KEY).index.map(meta[c]), index=z.index))
+    return z
 
 
 def insights(name: str) -> pd.DataFrame:

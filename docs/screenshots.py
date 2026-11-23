@@ -7,8 +7,8 @@ Needs a running dashboard and Playwright (a docs-only tool, not in requirements.
     python docs/screenshots.py --url http://localhost:8599
 
 Set CHROMIUM_PATH to use an already installed Chromium instead of Playwright's own.
-Each page is captured at full height, scaled to 1100 px wide and saved with a 256-colour
-palette, so the images stay small enough to keep in the repository.
+Each page is captured at full height and scaled to 1100 px wide. Images keep full colour: a 256-colour
+palette shifted the design colours (e.g. forecast blue turned grey-blue on pages with many other hues).
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def main() -> None:
             page.screenshot(path=str(raw))
             im = Image.open(raw).convert("RGB")
             im = im.resize((SCALED, round(im.height * SCALED / WIDTH)), Image.LANCZOS)
-            im.quantize(colors=256, method=Image.Quantize.MEDIANCUT).save(out / f"{f}.png", optimize=True)
+            im.save(out / f"{f}.png", optimize=True)
             raw.unlink()
             print(f"{f}: {(out / f'{f}.png').stat().st_size / 1024:.0f} KB")
         browser.close()

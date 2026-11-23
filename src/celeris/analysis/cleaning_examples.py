@@ -102,3 +102,47 @@ def gallery(raw: pd.DataFrame, clean: pd.DataFrame) -> pd.DataFrame:
         out.append(dict(error=what, rows=int(has.sum()), field=fname, raw=before, clean=after, record=rid))
     cols = ["error", "rows", "field", "raw", "clean", "record"]
     return pd.DataFrame(out, columns=cols).sort_values("rows", ascending=False, ignore_index=True)
+
+
+def raw_values(
+    raw: pd.DataFrame, clean: pd.DataFrame, field: str = "Units_Sold", flags: str = "units_"
+) -> pd.DataFrame:
+    """The value of ``field`` as delivered, for every clean row with a fix whose code starts with
+    ``flags``: Date, SKU_ID, Region, raw (text as in the extract). Rows are matched on Record_ID and
+    Load_Timestamp, i.e. the load that was kept."""
+    c = clean[clean["dq_flags"].fillna("").str.contains(flags, regex=False)]
+    r = raw[["Record_ID", "Load_Timestamp", field]].rename(columns={field: "raw"})
+    m = c[["Record_ID", "Load_Timestamp", "Date", "SKU_ID", "Region"]].merge(r, on=["Record_ID", "Load_Timestamp"])
+    m["raw"] = [show(v, field, raw=True) for v in m["raw"]]
+    return m.drop(columns=["Record_ID", "Load_Timestamp"]).drop_duplicates(["Date", "SKU_ID", "Region"])
+
+
+UNIT_FIXES = ["units_scale_error", "units_negative", "units_comma", "units_recovered", "units_missing"]
+
+
+def unit_fix_series(clean: pd.DataFrame, raw_units: pd.DataFrame, max_ratio: float = 12.0) -> pd.Series:
+    """Series (SKU_ID, Region) with fixed units, ranked by the number of different kinds of unit fix,
+    then by the number of fixed rows; series whose raw values reach beyond ``max_ratio`` times their
+    median are ranked last (one huge spike flattens the rest of a linear chart)."""
+    f = clean["dq_flags"].fillna("")
+    rows = clean.assign(**{k: f.str.contains(k, regex=False) for k in UNIT_FIXES})
+    g = rows.groupby(["SKU_ID", "Region"])[UNIT_FIXES].sum()
+    g = g[g.sum(axis=1) > 0]
+    med = clean.groupby(["SKU_ID", "Region"])["Units_Sold"].median().reindex(g.index)
+    rv = pd.to_numeric(raw_units["raw"].str.replace(",", "").str.strip("' "), errors="coerce").abs()
+    peak = rv.groupby([raw_units["SKU_ID"], raw_units["Region"]]).max().reindex(g.index)
+    readable = ~(peak > max_ratio * med.where(med > 0))
+    score = readable * 100_000 + (g > 0).sum(axis=1) * 1000 + g.sum(axis=1)
+    return score.sort_values(ascending=False)
+
+
+def as_delivered(clean_series: pd.DataFrame, raw: pd.DataFrame) -> pd.Series:
+    """Units per month of one series as the extract delivered them: the clean value where nothing was
+    fixed, the raw text read as a number where it was (thousands separators removed; a blank or a
+    placeholder is missing)."""
+    s = clean_series.set_index("Date")["Units_Sold"].astype(float)
+    r = raw.set_index("Date")["raw"].str.replace(",", "").str.strip("' ")
+    s.loc[r.index.intersection(s.index)] = pd.to_numeric(r, errors="coerce").reindex(s.index).dropna()
+    missing = r.index[pd.to_numeric(r, errors="coerce").isna()].intersection(s.index)
+    s.loc[missing] = float("nan")
+    return s

@@ -318,6 +318,273 @@ def mix_bars(hist: pd.DataFrame, fc: pd.DataFrame, by: str, title: str) -> go.Fi
     return fig
 
 
+MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+CAL_RANGE = (0.3, 1.1)  # calendar index shown from 0.3x (darkest) to 1.1x (lightest)
+CAL_GREY = [[i / 7, c] for i, c in enumerate(reversed(T.SEQ_GREY))]  # history
+CAL_BLUE = [[i / 7, c] for i, c in enumerate(reversed([T.PAPER, *T.SEQ[1:]]))]  # forecast
+
+
+def calendar_heatmap(cal: pd.DataFrame, groups: list[str], by: str = "Region", cols: int = 3) -> go.Figure:
+    """Year x month grid of demand against a normal month (``analysis.discoveries.calendar_index``),
+    one panel per group. Darker = lower than usual. History is graphite, forecast months blue, on
+    the same scale (``CAL_RANGE``; higher values show as the lightest step)."""
+    from plotly.subplots import make_subplots
+
+    rows = int(np.ceil(len(groups) / cols))
+    years = list(range(int(cal["year"].min()), int(cal["year"].max()) + 1))
+    fig = make_subplots(
+        rows=rows,
+        cols=cols,
+        subplot_titles=groups,
+        horizontal_spacing=0.035,
+        vertical_spacing=0.16 if rows > 1 else 0.1,
+    )
+    lo, hi = CAL_RANGE
+    for i, g in enumerate(groups):
+        r, c = i // cols + 1, i % cols + 1
+        d = cal[cal[by] == g]
+        for part, scale in [(False, CAL_GREY), (True, CAL_BLUE)]:
+            z = d[d["forecast"] == part].pivot(index="year", columns="month", values="index")
+            z = z.reindex(index=years, columns=range(1, 13))
+            note = pd.DataFrame("", index=years, columns=range(1, 13))  # calendar event behind each cell, if any
+            if "event" in d:
+                ev = d[d["forecast"] == part].pivot(index="year", columns="month", values="event")
+                note = ev.reindex(index=years, columns=range(1, 13)).astype(object).fillna("")
+            when = [[pd.Timestamp(y, m, 1).strftime("%b %Y") for m in range(1, 13)] for y in years]
+            fig.add_trace(
+                go.Heatmap(
+                    z=z.values,
+                    x=list(range(1, 13)),
+                    y=years,
+                    zmin=lo,
+                    zmax=hi,
+                    colorscale=scale,
+                    showscale=False,  # the scale is drawn as swatches under the chart (calendar_legend)
+                    xgap=1.5,
+                    ygap=1.5,
+                    customdata=np.dstack([np.array(when), note.values]),
+                    hovertemplate="<b>%{customdata[0]}</b>"
+                    + (" (forecast)" if part else "")
+                    + "<br>%{z:.2f}× a normal month<br>%{customdata[1]}<extra>"
+                    + g
+                    + "</extra>",
+                    hoverongaps=False,
+                ),
+                r,
+                c,
+            )
+        fig.update_xaxes(
+            tickvals=list(range(1, 13)),
+            ticktext=MONTH_LETTERS,
+            showspikes=False,
+            ticks="",
+            tickfont=dict(size=10),
+            row=r,
+            col=c,
+        )
+        fig.update_yaxes(
+            autorange="reversed",
+            tickvals=years,
+            showticklabels=c == 1,
+            ticks="",
+            showgrid=False,
+            tickfont=dict(size=10),
+            row=r,
+            col=c,
+        )
+    for a in fig.layout.annotations:  # panel titles: left-aligned, ink
+        a.update(x=a.x - 0.5 / cols + 0.01, xanchor="left", font=dict(size=12.5, color=T.INK, family=T.FONT))
+    fig.update_layout(
+        height=60 + rows * (24 + 18 * len(years)), hovermode="closest", margin=dict(t=46, l=10, r=10, b=10)
+    )
+    return fig
+
+
+def calendar_legend(forecast: bool = True) -> str:
+    """HTML scale for ``calendar_heatmap``: the steps in grey (history) and, with ``forecast``, in blue."""
+    from plotly.colors import sample_colorscale
+
+    vals = [0.4, 0.55, 0.7, 0.85, 1.0]
+    pos = [(v - CAL_RANGE[0]) / (CAL_RANGE[1] - CAL_RANGE[0]) for v in vals]
+    sw = lambda c: f"<span style='display:inline-block;width:14px;height:11px;background:{c};margin:0 1px'></span>"  # noqa: E731
+    grey, blue = ("".join(map(sw, sample_colorscale(sc, pos))) for sc in (CAL_GREY, CAL_BLUE))
+    return (
+        f"History {grey} &nbsp; "
+        + (f"forecast {blue} &nbsp; " if forecast else "")
+        + "from 0.4× a normal month (darkest) to 1× or more (lightest). Hover a cell for the month and its value"
+        + (" and the calendar event." if forecast else ".")
+    )
+
+
+def stockout_gap(s: pd.DataFrame, events: pd.DataFrame, height: int = 340) -> go.Figure:
+    """Requested against shipped units, summed over recorded stockout months, with the
+    supply-constraint periods from the events calendar as grey bands."""
+    m = s.groupby("Date")[["Requested_Units", "Shipped_Units"]].sum().reset_index()
+    m["dt"] = pd.to_datetime(m["Date"])
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=m["dt"],
+            y=m["Shipped_Units"],
+            name="Shipped",
+            mode="lines",
+            line=dict(color=T.HISTORY, width=1.6),
+            hovertemplate="%{y:,.0f} shipped<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=m["dt"],
+            y=m["Requested_Units"],
+            name="Requested",
+            mode="lines",
+            fill="tonexty",
+            fillcolor="rgba(214,69,65,0.18)",
+            line=dict(color=T.STATUS["critical"], width=1.6),
+            hovertemplate="%{y:,.0f} requested<extra></extra>",
+        )
+    )
+    for e in events.query("Event_Type == 'Supply Constraint'").itertuples():
+        a, b = pd.Period(e.Start_Month, "M"), pd.Period(e.End_Month, "M")
+        fig.add_vrect(x0=a.start_time, x1=b.end_time, fillcolor=T.GRID, opacity=0.7, line_width=0, layer="below")
+        fig.add_annotation(  # bottom of the band: the lines run through its upper part
+            x=a.start_time,
+            y=0,
+            yref="paper",
+            showarrow=False,
+            xanchor="left",
+            yanchor="bottom",
+            xshift=4,
+            yshift=4,
+            text=f"{e.Scope_Value}<br>supply allocation<br>{a.strftime('%b %Y')} – {b.strftime('%b %Y')}",
+            align="left",
+            font=dict(size=11, color=T.INK2),
+        )
+    fig.update_layout(height=height, yaxis=dict(rangemode="tozero"))
+    return fig
+
+
+def mix_change(hist: pd.DataFrame, fc: pd.DataFrame, dims: list[tuple[str, str, dict]]) -> go.Figure:
+    """Forecast mix and how it moves: one small panel per dimension (family, region, ...). Bars are the
+    average monthly forecast units of each category (forecast blue), the graphite tick its average
+    month in ``hist`` (e.g. the last 12 months), the label the change between them."""
+    from plotly.subplots import make_subplots
+
+    fig = make_subplots(rows=1, cols=len(dims), subplot_titles=[t for _, t, _ in dims], horizontal_spacing=0.09)
+    n_h, n_f = max(hist["Date"].nunique(), 1), max(fc["Date"].nunique(), 1)
+    for c, (by, _, short) in enumerate(dims, 1):
+        b = fc.groupby(by)["P50"].sum() / n_f
+        a = (hist.groupby(by)["Demand"].sum() / n_h).reindex(b.index)
+        d = pd.DataFrame({"fc": b, "now": a}).sort_values("fc")
+        d["chg"] = d["fc"] / d["now"].where(d["now"] > 0) - 1
+        d["share"] = d["fc"] / d["fc"].sum()
+        names = [short.get(k, k) for k in d.index]
+        text = ["new" if pd.isna(x) else "0%" if abs(x) < 0.005 else f"{x:+.0%}" for x in d["chg"]]
+        fig.add_trace(
+            go.Bar(
+                x=d["fc"],
+                y=names,
+                orientation="h",
+                marker=dict(color=T.FORECAST, line=dict(width=0)),
+                text=text,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=11, color=T.INK2),
+                showlegend=False,
+                customdata=np.c_[d.index, d["share"], d["now"].fillna(0), d["chg"].fillna(0)],
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]:.1%} of forecast units<br>"
+                "%{customdata[2]:,.0f} → %{x:,.0f} units a month (%{customdata[3]:+.1%})<extra></extra>",
+            ),
+            1,
+            c,
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=d["now"],
+                y=names,
+                mode="markers",
+                marker=dict(symbol="line-ns", size=16, line=dict(width=2.5, color=T.HISTORY)),
+                showlegend=False,
+                hoverinfo="skip",
+            ),
+            1,
+            c,
+        )
+        top = max(d["fc"].max(), d["now"].max())  # each panel on its own scale: compare within a panel
+        fig.update_xaxes(range=[0, top * 1.35], row=1, col=c)
+    fig.update_xaxes(visible=False)
+    fig.update_yaxes(ticksuffix=" ", showgrid=False, tickfont=dict(size=11.5))
+    for ann in fig.layout.annotations:  # panel titles left-aligned, ink
+        ann.update(xanchor="left", x=ann.x - 0.5 / len(dims) + 0.02, font=dict(size=12.5, color=T.INK, family=T.FONT))
+    n = max(fc[by].nunique() for by, _, _ in dims)
+    fig.update_layout(height=80 + 26 * n, hovermode="closest", bargap=0.35, margin=dict(t=40, l=10, r=10, b=8))
+    return fig
+
+
+INDICATOR_SHORT = {
+    "ISM_Manufacturing_PMI": "PMI",
+    "Auto_Production_YoY_Pct": "auto production",
+    "Vehicle_Inventory_Days": "vehicle inventory",
+    "Raw_Material_Cost_Index": "raw material cost",
+    "New_Vehicle_Orders_Index": "new vehicle orders",
+    "Industrial_Util_Rate_Pct": "industrial utilisation",
+    "Fuel_Price_Index": "fuel price",
+    "EV_Adoption_Index": "EV adoption",
+}
+
+
+def pair_chart(
+    pc: pd.DataFrame, corr: dict[str, float], family: str, indicator: str, lead: int, title: str, height: int = 320
+) -> go.Figure:
+    """A family's 12-month demand change against an indicator's (``analysis.discoveries.pair_changes``,
+    both scaled), with each period of ``corr`` shaded and labelled with its correlation."""
+    from celeris.analysis.insights import PERIODS
+
+    fig = go.Figure()
+    for k, (name, (a, b)) in enumerate(PERIODS.items()):
+        fig.add_vrect(
+            x0=pd.Timestamp(a),
+            x1=pd.Timestamp(b) + pd.offsets.MonthEnd(0),
+            fillcolor=T.GRID if k % 2 == 0 else T.PAPER,
+            opacity=0.6,
+            line_width=0,
+            layer="below",
+        )
+        fig.add_annotation(
+            x=pd.Timestamp(a),
+            y=1,
+            yref="paper",
+            xanchor="left",
+            yanchor="top",
+            xshift=6,
+            showarrow=False,
+            text=f"<b>{name.replace('-', '–')}</b>: correlation {corr.get(name, float('nan')):+.2f}",
+            font=dict(size=11.5, color=T.INK2),
+        )
+    dt = pd.to_datetime(pc["Date"])
+    ind = INDICATOR_SHORT.get(indicator, indicator)
+    when = f"{lead} month{'s' if lead != 1 else ''} earlier" if lead else "same month"
+    for col, name, color in [
+        ("demand", f"{family} demand", T.HISTORY),
+        ("indicator", f"{ind}, {when}", T.SERIES[1]),
+    ]:
+        fig.add_trace(
+            go.Scatter(
+                x=dt,
+                y=pc[col],
+                name=name,
+                mode="lines",
+                line=dict(color=color, width=1.8),
+                hovertemplate="%{x|%b %Y}: %{y:+.1f}<extra>" + name + "</extra>",
+            )
+        )
+    fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
+    fig.update_layout(
+        title=title, height=height, hovermode="x unified", xaxis=dict(type="date"), yaxis=dict(title=None)
+    )
+    return fig
+
+
 def fmt(x: float, unit: str = "") -> str:
     if pd.isna(x):
         return "–"

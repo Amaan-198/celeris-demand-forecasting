@@ -9,6 +9,17 @@ from celeris.evaluation.backtest import bias, wape
 from celeris.evaluation.intervals import aggregate_band
 from celeris.planning import exceptions as EX
 
+FAMILY_SHORT = {
+    "Brake & Safety Systems": "Brake & Safety",
+    "Chassis & Structural": "Chassis",
+    "Electrical Assemblies": "Electrical",
+    "Hydraulic Systems": "Hydraulic",
+    "Powertrain Components": "Powertrain",
+    "Precision Machined Parts": "Precision",
+    "Thermal Management": "Thermal",
+}
+REGION_SHORT = {"North America": "N. America", "Middle East & Africa": "ME & Africa", "Latin America": "Latin Am."}
+
 w = D.window()
 h = D.apply(D.history())
 f = D.apply(D.forecast())
@@ -64,35 +75,51 @@ ui.note(
 
 # ---------------------------------------------------------------- findings
 _, ex = EX.exception_list(h, f, D.apply(D.register()), w)
-card = D.model_card()
-items = [
+ev = D.events()
+found = [
+    x
+    for x in [
+        FD.ordering_cycles(h),
+        FD.shutdowns(h, ev),
+        FD.hidden_demand(D.apply(D.stockouts_with_meta())),
+    ]
+    if x is not None
+]
+means = [
     x
     for x in [
         FD.error_avoided(bt),
-        FD.prebuy(card["prebuy_log_per_pct"], w),
         FD.ev_shift(h, f, w),
-        FD.customer_events(f, D.events()),
-        FD.hidden_demand(D.apply(D.stockouts_with_meta())),
+        FD.customer_events(f, ev),
         FD.review_list(len(ex), f.groupby(["SKU_ID", "Region"]).ngroups, ex["at_stake"].sum()),
     ]
     if x is not None
 ]
-if items:
-    ui.section("Key findings")
-    ui.findings(items)
+if found:
+    ui.section("What the data hides")
+    ui.findings(found, key="found")
+if means:
+    ui.section(f"What it means for the next {w.months} months")
+    ui.findings(means, key="means")
 
 # ---------------------------------------------------------------- mix
-ui.section(
-    "Where the forecast volume is",
-    "Bars: share of forecast units. Grey figure: change in monthly demand against the last 12 months.",
-)
 lo, hi = w.recent(12)
 h_last = h[h["Date"].between(lo, hi)]
-# two per row: long category names and the share/change labels both need width (at 150 % zoom too)
-for pair in [
-    [("Product_Family", "Product family"), ("Region", "Region")],
-    [("Sales_Channel", "Channel"), ("Powertrain", "Powertrain")],
-]:
-    for col, (by, title) in zip(st.columns(2, gap="large"), pair):
-        with col:
-            ui.chart(CH.mix_bars(h_last, f, by, title))
+dims = [
+    ("Product_Family", "Family", FAMILY_SHORT),
+    ("Region", "Region", REGION_SHORT),
+    ("Sales_Channel", "Channel", {"Tier-1 Distributor": "Tier-1 Dist."}),
+    ("Powertrain", "Powertrain", {}),
+]
+mover = FD.biggest_mover(h_last, f, [d for d, _, _ in dims])
+ui.section(
+    "Where the forecast volume is"
+    + (
+        f": the biggest mover is {mover[0]}, {mover[1]:+.0%} in monthly demand against the last 12 months"
+        if mover
+        else ""
+    ),
+    "Blue bars: average monthly units in the forecast window; black ticks: the last 12 months; the label is the "
+    "change. Each panel has its own scale. Hover a bar for its share of the forecast.",
+)
+ui.chart(CH.mix_change(h_last, f, dims))

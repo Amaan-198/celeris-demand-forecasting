@@ -6,6 +6,7 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.analysis import discoveries as X
 from celeris.data.panel import regime_name
 
 h = D.apply(D.history())
@@ -84,12 +85,19 @@ fig = go.Figure(
 fig.update_layout(height=460, margin=dict(t=30, l=0, r=0, b=0))
 ui.chart(fig)
 
-# ---------------------------------------------------------------- series
-hm = CH.monthly(h, ["Units_Sold", "Demand"])
-fig = CH.timeline(hm, pd.DataFrame(columns=["Date", "P50"]), "units", "Monthly demand", height=340)
+# ---------------------------------------------------------------- one SKU's lifecycle
+# the selection's monthly total is on the Executive overview; here the line only adds the SKU's lifecycle
 skus = h["SKU_ID"].unique()
 if len(skus) == 1:
     s = sk.loc[skus[0]]
+    ui.section(
+        f"{skus[0]}: monthly demand between launch and end of life",
+        f"Launched {s['Launch_Date']}"
+        + (f", end of life {s['EOL_Date']}" if isinstance(s["EOL_Date"], str) else ", no end of life planned")
+        + f" ({s['Lifecycle_Status'].lower()}).",
+    )
+    hm = CH.monthly(h, ["Units_Sold", "Demand"])
+    fig = CH.timeline(hm, pd.DataFrame(columns=["Date", "P50"]), "units", height=300)
     for lab, col in [("Launch", "Launch_Date"), ("End of life", "EOL_Date")]:
         if isinstance(s[col], str) and h["Date"].min() <= s[col] <= w.last_actual:
             x = pd.Timestamp(s[col])
@@ -104,85 +112,98 @@ if len(skus) == 1:
                 xshift=4,
                 font=dict(size=11, color=T.INK2),
             )
-ui.chart(fig)
-
-c1, c2 = st.columns(2, gap="large")
-with c1:
-    ui.section("Seasonality: each month against the year's average, 2022 onwards")
-    # 2022 onwards: after the 2020-21 swing
-    d = h[h["Date"] >= "2022-01"].assign(
-        month=lambda x: x["Date"].str[5:].astype(int), year=lambda x: x["Date"].str[:4]
-    )
-    m = d.groupby(["year", "month"])["Demand"].sum().unstack()
-    prof = m.div(m.mean(axis=1), axis=0).mean()
-    months = [pd.Timestamp(2000, i, 1).strftime("%b") for i in prof.index]
-    fig = go.Figure(
-        go.Bar(
-            x=months,
-            y=prof.values - 1,
-            base=1,
-            marker=dict(color=[T.HISTORY if v >= 1 else T.STEEL for v in prof.values]),
-            hovertemplate="%{x}: %{y:.2f}× an average month<extra></extra>",
-        )
-    )
-    fig.add_hline(y=1, line=dict(color=T.INK2, width=1))
-    span = max(abs(prof.values - 1).max() * 1.2, 0.05)
-    fig.update_layout(
-        height=290,
-        hovermode="closest",
-        yaxis=dict(tickformat=".2f", ticksuffix="×", range=[1 - span, 1 + span]),
-        xaxis=dict(showspikes=False),
-    )
     ui.chart(fig)
-    ui.note(
-        "Order cycles, plant shutdowns (EU August, NA July, Lunar New Year, Ramadan) and pre-buying "
-        "before January price increases all shape this profile."
-    )
-with c2:
-    ui.section("Zero-order months: share of series that ordered nothing")
-    z = h.assign(zero=(h["Units_Sold"] == 0).astype(float), year=h["Date"].str[:4], month=h["Date"].str[5:].astype(int))
-    zm = z.groupby(["year", "month"])["zero"].mean().unstack()
-    fig = go.Figure(
-        go.Heatmap(
-            z=zm.values,
-            x=[pd.Timestamp(2000, i, 1).strftime("%b") for i in zm.columns],
-            y=zm.index,
-            colorscale=[[i / 7, c] for i, c in enumerate(T.SEQ_GREY)],
-            xgap=2,
-            ygap=2,
-            colorbar=dict(tickformat=".0%", thickness=10, outlinewidth=0),
-            hovertemplate="%{x} %{y}: %{z:.0%} of series ordered nothing<extra></extra>",
-        )
-    )
-    fig.update_layout(
-        height=290,
-        yaxis=dict(autorange="reversed"),
-        hovermode="closest",
-        xaxis=dict(showspikes=False, tickangle=0, tickfont=dict(size=10.5)),  # months stay horizontal when narrow
-    )
-    ui.chart(fig)
-    ui.note("Off-cycle months of bi-monthly and quarterly buyers are zeros. A missing row is not a zero.")
+else:
+    ui.note("Select one SKU to see its monthly demand between launch and end of life.")
 
-# ---------------------------------------------------------------- lifecycle & ordering pattern
+# ---------------------------------------------------------------- calendar and zero months
+zm = D.apply(D.zero_months())
+ui.section(
+    "Seasonality: each month against a normal month",
+    "Darker cells are months below the selection's usual level: plant shutdowns, holidays, the 2020 lockdowns. "
+    "What the data hides compares all six regions.",
+)
+cal = X.calendar_index(
+    h.rename(columns={"Demand": "value"}).assign(sel="Selection")[["Date", "sel", "value"]], by="sel"
+)
+if len(cal) >= 12:
+    fig = CH.calendar_heatmap(cal, ["Selection"], by="sel", cols=1)
+    fig.update_layout(annotations=[], margin=dict(t=30))
+    c1, c2 = st.columns([1.5, 1], gap="large", vertical_alignment="center")
+    with c1:
+        ui.chart(fig)
+    with c2:
+        dip = X.deepest_months(cal, by="sel")
+        if len(dip) and dip["index"].iloc[0] < 0.9:
+            m = pd.Timestamp(2000, int(dip["month"].iloc[0]), 1).strftime("%B")
+            st.markdown(
+                f"<div class='lede'>Lowest month in the last four years: <b>{m}</b>, typically "
+                f"<b>{dip['index'].iloc[0]:.2f}×</b> a normal month.</div>",
+                unsafe_allow_html=True,
+            )
+        ui.note(CH.calendar_legend(forecast=False))
+else:
+    st.info("Too little history in this selection for a calendar.")
+
+if len(zm):
+    share = zm["cause"].value_counts(normalize=True).reindex(X.ZERO_CAUSES).fillna(0)
+    ui.section(
+        f"{1 - share[X.ZERO_CAUSES[-1]]:.0%} of zero-order months are explained: "
+        + ", ".join(
+            f"{c} {v:.0%}" for c, v in share.drop(X.ZERO_CAUSES[-1]).sort_values(ascending=False).items() if v >= 0.005
+        ),
+        "A zero is a month with a row and no units (a missing row is not a zero). Most zeros are the months a "
+        "customer does not order in by its cycle, or a plant shutdown; they are forecast as zero too.",
+    )
+    zy = zm.assign(year=zm["Date"].str[:4]).groupby(["year", "cause"]).size().unstack(fill_value=0)
+    zy = zy.reindex(columns=X.ZERO_CAUSES, fill_value=0)
+    colors = {
+        "off-cycle month": T.STEEL,
+        "plant shutdown": T.tint(T.STEEL, 0.5),
+        "lost account": T.HISTORY,
+        "no order (unexplained)": T.AMBER,
+    }
+    fig = go.Figure()
+    for c in ["off-cycle month", "plant shutdown", "lost account", "no order (unexplained)"]:
+        if zy[c].sum():
+            fig.add_trace(
+                go.Bar(
+                    x=zy.index,
+                    y=zy[c],
+                    name=c[0].upper() + c[1:],
+                    marker=dict(color=colors[c], line=dict(color=T.PAPER, width=1)),
+                    hovertemplate="%{x}: %{y:,} zero months<extra>" + c + "</extra>",
+                )
+            )
+    fig.update_layout(barmode="stack", height=280, hovermode="closest", xaxis=dict(showspikes=False), bargap=0.35)
+    ui.chart(fig)
+
+# ---------------------------------------------------------------- ordering pattern & lifecycle
 last = h.sort_values("Date").groupby(["SKU_ID", "Region"]).tail(1)
 ic = D.insights("intermittency.csv")
 tab = last.merge(ic, on=["SKU_ID", "Region"], how="left", suffixes=("", "_ic"))
 tab = tab.join(sk[["Lifecycle_Status", "Replaces_SKU"]], on="SKU_ID")
 tab["cycle"] = tab["regime"].map(regime_name)
 monthly = (tab["cycle"] == "monthly").mean()
-ui.section(
-    f"{1 - monthly:.0%} of series do not order every month",
-    "Intermittency class: Syntetos–Boylan, last 36 months.",
-)
-c1, c2 = st.columns(2, gap="large")
-for col, by_, title, order in [
-    (c1, "cycle", "Ordering cycle", ["monthly", "every 2nd month", "quarterly", "2 of every 3 months"]),
-    (c2, "sbc_class", "Intermittency class", ["smooth", "intermittent", "erratic", "lumpy", "insufficient"]),
-]:
-    v = tab[by_].value_counts().reindex(order[::-1]).dropna().astype(int)
-    fig = CH.ranked_bars(v, title, hover="%{y}: %{x:,} series", sort=False)
-    with col:
-        ui.chart(fig)
+ui.section(f"{1 - monthly:.0%} of series do not order every month")
+c1, c2 = st.columns([1.3, 1], gap="large", vertical_alignment="center")
+order = ["monthly", "every 2nd month", "quarterly", "2 of every 3 months"]
+v = tab["cycle"].value_counts().reindex(order[::-1]).dropna().astype(int)
+with c1:
+    ui.chart(CH.ranked_bars(v, "Current ordering cycle", hover="%{y}: %{x:,} series", sort=False))
+with c2:
+    glyph = {"monthly": "■■■■■■", "every 2nd month": "■□■□■□", "quarterly": "■□□■□□", "2 of every 3 months": "■■□■■□"}
+    st.markdown(
+        "<div class='lede'>What a cycle looks like over six months (■ order, □ none):</div>"
+        + "".join(
+            f"<div class='lede' style='margin:0'><span style='font-family:monospace;letter-spacing:2px'>{glyph[c]}"
+            f"</span>&nbsp; {c}</div>"
+            for c in order
+        )
+        + "<div class='note' style='margin-top:0.6rem'>Each order covers the months since the previous one. "
+        "Cycles are detected per series and can change over time.</div>",
+        unsafe_allow_html=True,
+    )
 show = tab[
     [
         "SKU_ID",
@@ -211,7 +232,9 @@ ui.table(
         "Sales_Channel": st.column_config.TextColumn("channel", width=110),
         "Powertrain": st.column_config.TextColumn("powertrain", width=80),
         "cycle": st.column_config.TextColumn("ordering cycle", width=115),
-        "sbc_class": st.column_config.TextColumn("class", width=80),
+        "sbc_class": st.column_config.TextColumn(
+            "demand class", width=95, help="Syntetos–Boylan: smooth, intermittent, erratic or lumpy (last 36 months)"
+        ),
         "ADI": st.column_config.NumberColumn("ADI", format="%.2f", help="average months between orders", width=50),
         "CV2": st.column_config.TextColumn("CV²", alignment="right", help="variability of order sizes", width=50),
         "Launch_Date": st.column_config.TextColumn("launch", width=70),

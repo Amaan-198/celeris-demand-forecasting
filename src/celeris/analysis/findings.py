@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import numpy as np
 import pandas as pd
 
+from ..data.panel import regime_name
 from ..evaluation.backtest import wape
-from ..features.drivers import PRICE_INCREASE
 from ..planning.window import Window
+from . import discoveries as X
 
 KEY = ["SKU_ID", "Region"]
 
@@ -26,7 +26,8 @@ class Finding:
     page: str  # dashboard page (url path) with the evidence
 
 
-def _k(x: float) -> str:
+def units_text(x: float) -> str:
+    """Units for a sentence: 182k, 5.6k, 940 (the same rounding on every page that quotes a finding)."""
     a = abs(x)
     return (
         f"{x / 1e6:.2f}M"
@@ -50,40 +51,115 @@ def error_avoided(bt: pd.DataFrame) -> Finding | None:
     if saved <= 0:
         return None
     return Finding(
-        f"{_k(saved)} fewer units of error a year",
+        f"{units_text(saved)} fewer units of error a year",
         f"than repeating last year's orders (backtest WAPE {wape(bt['truth'], bt['pred']):.1%} against "
         f"{wape(bt['truth'], bt['pred_seasonal_naive']):.1%}).",
         "forecast_accuracy",
     )
 
 
-def prebuy(prebuy_log_per_pct: dict, w: Window) -> Finding | None:
-    """Order swing around the first January price increase in the window."""
-    jan = next((m for m in pd.period_range(w.start, w.end, freq="M") if m.month == 1), None)
-    if jan is None or jan.year not in PRICE_INCREASE:
-        return None
-    pct = PRICE_INCREASE[jan.year]
-    dec, jn = (np.exp(prebuy_log_per_pct[m] * pct) - 1 for m in ("Dec", "Jan"))
-    return Finding(
-        f"{jn:+.0%} January {jan.year} orders",
-        f" against no price increase: customers pre-buy {dec:+.0%} in December ahead of the {pct:.1f}% "
-        "increase, so plan for the swing.",
-        "what_if",
-    )
-
-
-def ev_shift(history: pd.DataFrame, forecast: pd.DataFrame, w: Window) -> Finding | None:
+def powertrain_change(history: pd.DataFrame, forecast: pd.DataFrame, w: Window) -> dict[str, float]:
+    """Change in average monthly demand per powertrain: forecast window against the last 12 months."""
     lo, hi = w.recent(12)
     h = history[history["Date"].between(lo, hi)].groupby("Powertrain")["Demand"].sum() / 12
     f = forecast.groupby("Powertrain")["P50"].sum() / w.months
-    if "EV" not in h.index or "EV" not in f.index or h["EV"] <= 0:
+    return {k: float(f[k] / h[k] - 1) for k in f.index if k in h.index and h[k] > 0}
+
+
+def ev_shift(history: pd.DataFrame, forecast: pd.DataFrame, w: Window) -> Finding | None:
+    c = powertrain_change(history, forecast, w)
+    if "EV" not in c:
         return None
-    ev = f["EV"] / h["EV"] - 1
-    ice = f" (ICE {f['ICE'] / h['ICE'] - 1:+.0%})" if "ICE" in h.index and h["ICE"] > 0 else ""
+    ice = f" (ICE {c['ICE']:+.0%})" if "ICE" in c else ""
     return Finding(
-        f"{ev:+.0%} EV parts{ice}",
+        f"{c['EV']:+.0%} EV parts{ice}",
         "in monthly demand against the last 12 months; growth slows as EV adoption levels off.",
-        "drivers",
+        "discoveries",
+    )
+
+
+def ordering_cycles(history: pd.DataFrame) -> Finding | None:
+    """Share of series whose current ordering cycle is not monthly."""
+    if history.empty:
+        return None
+    cyc = history.sort_values("Date").groupby(KEY)["regime"].last().dropna()
+    lumpy = cyc[cyc != "M"]
+    if cyc.empty or lumpy.empty:
+        return None
+    kinds = lumpy.map(regime_name).value_counts()
+    return Finding(
+        f"{len(lumpy) / len(cyc):.0%} of series order in lumps",
+        f" ({', '.join(kinds.index[:3])}): each order carries the demand of every month since the last one, so "
+        "the forecast is made on the demand behind the orders, not on the orders.",
+        "discoveries",
+    )
+
+
+NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six"]
+
+
+def number_word(n: int) -> str:
+    return NUMBER_WORDS[n] if 0 <= n < len(NUMBER_WORDS) else f"{n}"
+
+
+def moving_holidays(events: pd.DataFrame) -> list[str]:
+    """Regional holidays whose start month changes from year to year (e.g. Lunar New Year), by name."""
+    hol = events[(events["Event_Type"] == "Holiday") & (events["Scope_Type"] == "Region")]
+    months = hol.groupby("Description")["Start_Month"].agg(lambda s: s.str[5:].nunique())
+    return [d.replace(" holiday period", "") for d in months.index[months > 1]]
+
+
+def holiday_in_window(events: pd.DataFrame, name: str, w: Window) -> list[str]:
+    """Months covered by a named regional holiday inside the forecast window, e.g. ['Feb 2027', 'Jan–Feb 2028']."""
+    e = events[(events["Event_Type"] == "Holiday") & events["Description"].str.startswith(name)]
+    e = e[(e["Start_Month"] >= w.start) & (e["Start_Month"] <= w.end)].sort_values("Start_Month")
+    out = []
+    for r in e.itertuples():
+        a, b = (
+            pd.Period(r.Start_Month, "M"),
+            pd.Period(r.End_Month if isinstance(r.End_Month, str) else r.Start_Month, "M"),
+        )
+        out.append(a.strftime("%b %Y") if a == b else f"{a.strftime('%b')}–{b.strftime('%b %Y')}")
+    return out
+
+
+def holiday_drift_days(events: pd.DataFrame, name: str) -> float | None:
+    """Average shift in days of a holiday's start date from one year to the next (negative = earlier)."""
+    e = events[(events["Event_Type"] == "Holiday") & events["Description"].str.startswith(name)]
+    d = pd.to_datetime(e["Start_Date"], errors="coerce", format="%Y-%m-%d").dropna().sort_values()
+    if len(d) < 2:
+        return None
+    gaps = (d.diff().dt.days.dropna() - 365.25) / (d.dt.year.diff().dropna())
+    return float(gaps.mean())
+
+
+def calendar_dips(cal: pd.DataFrame, years: int = 4) -> pd.DataFrame:
+    """Per region, the calendar month with the lowest typical demand (see discoveries.deepest_months)."""
+    return X.deepest_months(cal, years)
+
+
+def shutdowns(history: pd.DataFrame, events: pd.DataFrame, min_monthly: float = 200.0) -> Finding | None:
+    """The deepest recurring calendar dip in the selection's regions, and how many move every year.
+    Left out for a selection too small to show a calendar (under ``min_monthly`` units a month)."""
+    h = history.rename(columns={"Demand": "value"})[["Date", "Region", "value"]].dropna()
+    if h.empty or h.groupby("Date")["value"].sum().mean() < min_monthly:
+        return None
+    dips = calendar_dips(X.calendar_index(h))
+    if dips.empty or dips["index"].iloc[0] > 0.85:
+        return None
+    top = dips.iloc[0]
+    month = pd.Timestamp(2000, int(top["month"]), 1).strftime("%B")
+    regions = set(h["Region"])
+    moving = moving_holidays(events[events["Scope_Value"].isin(regions)])
+    tail = (
+        f"; {number_word(len(moving))} ({', '.join(moving)}) move{'s' if len(moving) == 1 else ''} every year"
+        if moving
+        else ""
+    )
+    return Finding(
+        f"{top['Region']} at {top['index']:.1f}× a normal month every {month}",
+        f": each region has its own shutdown months{tail}, and the forecast puts each one in its month.",
+        "discoveries",
     )
 
 
@@ -110,7 +186,7 @@ def customer_events(forecast: pd.DataFrame, events: pd.DataFrame) -> Finding | N
     what = desc.iloc[0] if len(desc) else f"customer event at {cust} ({region})"
     return Finding(
         f"{change:+.0%} {cust.split()[0]}, {when}",
-        f": {what[0].lower() + what[1:]}, about {_k(lost_units)} fewer units across {len(during)} series.",
+        f": {what[0].lower() + what[1:]}, about {units_text(lost_units)} fewer units across {len(during)} series.",
         "exceptions",
     )
 
@@ -122,7 +198,7 @@ def hidden_demand(stockouts: pd.DataFrame) -> Finding | None:
     lost = stockouts["Lost_Units"].sum()
     top = stockouts.groupby("Reason")["Lost_Units"].sum().idxmax()
     return Finding(
-        f"{_k(lost)} units",
+        f"{units_text(lost)} units",
         f"asked for but never shipped ({lost / asked:.0%} of requests in stockout months, mostly "
         f"{top.lower()}); the forecast learns from requests.",
         "stockouts",
@@ -134,6 +210,29 @@ def review_list(n_series: int, n_total: int, at_stake: float) -> Finding | None:
         return None
     return Finding(
         f"{n_series} of {n_total:,} series to review",
-        f": they rest on a judgement or move sharply, about {_k(at_stake)} units at stake.",
+        f": they rest on a judgement or move sharply, about {units_text(at_stake)} units at stake.",
         "exceptions",
     )
+
+
+def biggest_mover(
+    history: pd.DataFrame, forecast: pd.DataFrame, dims: list[str], min_share: float = 0.05
+) -> tuple[str, float] | None:
+    """The category (across ``dims``) whose average monthly demand changes most between ``history``
+    (e.g. the last 12 months) and the forecast, among categories with at least ``min_share`` of the
+    forecast units."""
+    n_h, n_f = history["Date"].nunique(), forecast["Date"].nunique()
+    if not n_h or not n_f:
+        return None
+    best = None
+    for d in dims:
+        b = forecast.groupby(d)["P50"].sum() / n_f
+        a = (history.groupby(d)["Demand"].sum() / n_h).reindex(b.index)
+        ok = (a > 0) & (b / b.sum() >= min_share)
+        if b.index[ok].size < 2:  # one category is the whole selection, not a mover
+            continue
+        chg = (b[ok] / a[ok] - 1).dropna()
+        k = chg.abs().idxmax()
+        if best is None or abs(chg[k]) > abs(best[1]):
+            best = (f"{k} parts" if d == "Powertrain" else str(k), float(chg[k]))
+    return best

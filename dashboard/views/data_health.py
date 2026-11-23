@@ -7,6 +7,8 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.analysis import cleaning_examples as CE
+from celeris.data import clean as CL
 
 dq = D.dq_report()
 iss = pd.DataFrame(dq["issues"])
@@ -54,26 +56,76 @@ ui.note(
     "zero), plus stockout months that have no sales row."
 )
 
-# ---------------------------------------------------------------- taxonomy
-top = err.groupby("group")["rows"].sum().sort_values(ascending=False)
-ui.section(
-    f"Most fixes concern {top.index[0].lower()} ({top.iloc[0] / top.sum():.0%}), then {top.index[1].lower()} "
-    f"({top.iloc[1] / top.sum():.0%})",
-    "Source: reports/data_quality.json (machine-readable).",
-)
-tab = err.sort_values(["group", "rows"], ascending=[True, False])[["group", "issue", "file", "rows", "action"]]
-ui.table(
-    tab,
-    column_config={
-        "group": st.column_config.TextColumn("kind", width=120),
-        "issue": st.column_config.TextColumn("issue", width=330),
-        "file": st.column_config.TextColumn("file", width=140),
-        "rows": st.column_config.ProgressColumn(
-            "rows", format="%d", min_value=0, width=130, max_value=int(tab["rows"].max()), color=T.STEEL
-        ),
-        "action": st.column_config.TextColumn("action taken", width=400),
-    },
-)
+# ---------------------------------------------------------------- one series, as delivered and clean
+flags = D.apply(D.load("train_clean"))["dq_flags"].fillna("")
+n_units = int(flags.str.contains("units_scale_error|units_negative|units_comma|units_recovered").sum())
+ru = D.raw_units()
+keys = set(zip(clean["SKU_ID"], clean["Region"]))
+rank = [k for k in CE.unit_fix_series(D.apply(D.load("train_clean")), ru).index if k in keys]
+if rank:
+    ui.section(
+        f"{n_units:,} rows had wrong or missing units: left in, each would read as a real rise or fall in demand",
+        "One series as the extract delivered it and after cleaning. Units were checked against revenue ÷ list price: "
+        "a power-of-ten slip, a sign error or a blank that revenue can fill is fixed; a value that reconciles is "
+        "kept, however unusual.",
+    )
+    c1, _ = st.columns([1.3, 2])
+    pick = c1.selectbox(
+        "Series with fixed units (most kinds of fix first)", rank, format_func=lambda k: f"{k[0]}, {k[1]}"
+    )
+    tc = D.load("train_clean")
+    cs = tc[(tc["SKU_ID"] == pick[0]) & (tc["Region"] == pick[1])].sort_values("Date")
+    rs = ru[(ru["SKU_ID"] == pick[0]) & (ru["Region"] == pick[1])]
+    delivered = CE.as_delivered(cs, rs)
+    x = pd.to_datetime(cs["Date"])
+    fixed = cs["Date"].isin(rs["Date"]).to_numpy()
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=delivered.to_numpy(),
+            name="As delivered",
+            mode="lines",
+            line=dict(color=T.AMBER, width=1.4),
+            connectgaps=False,
+            hovertemplate="%{x|%b %Y}: %{y:,.0f} in the extract<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=cs["Units_Sold"],
+            name="Clean",
+            mode="lines",
+            line=dict(color=T.HISTORY, width=1.8),
+            hovertemplate="%{x|%b %Y}: %{y:,.0f} after cleaning<extra></extra>",
+        )
+    )
+    why = (
+        cs["dq_flags"]
+        .fillna("")
+        .map(lambda f: "; ".join(CL.describe_flag(c) for c in f.split(";") if c.startswith("units")))
+    )
+    raw_txt = cs["Date"].map(rs.set_index("Date")["raw"]).fillna("")
+    fig.add_trace(
+        go.Scatter(
+            x=x[fixed],
+            y=cs["Units_Sold"][fixed],
+            name="Fixed",
+            mode="markers",
+            marker=dict(size=9, color=T.AMBER, symbol="circle-open", line=dict(width=2)),
+            customdata=np.c_[raw_txt[fixed], why[fixed]],
+            hovertemplate="%{x|%b %Y}: recorded as %{customdata[0]}, clean %{y:,.0f}<br>%{customdata[1]}"
+            "<extra></extra>",
+        )
+    )
+    fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
+    fig.update_layout(height=320, hovermode="closest", xaxis=dict(type="date"), yaxis=dict(title=None))
+    ui.chart(fig)
+    ui.note(
+        "Amber: the extract as delivered (a break where units were blank). Graphite: after cleaning. Circles mark "
+        "the fixed months; hover one for the recorded value and the fix."
+    )
 
 # ---------------------------------------------------------------- before / after
 fields = [
@@ -160,11 +212,10 @@ recovered; otherwise the row is treated as <i>missing</i>, never as a zero order
 # ---------------------------------------------------------------- raw vs clean
 gal = D.cleaning_gallery()
 if len(gal):
-    flags = D.apply(D.load("train_clean"))["dq_flags"].fillna("")
-    n_units = int(flags.str.contains("units_scale_error|units_negative|units_comma|units_recovered").sum())
     ui.section(
-        f"Raw vs clean, one real record per error: {n_units:,} rows had wrong or missing units, "
-        "each one a distorted demand point"
+        f"Raw vs clean: one real record for each of the {len(gal)} kinds of error in the sales extract",
+        "Largest first. Labels and formats would have split one product or customer into several; units, prices "
+        "and revenue would have distorted demand and value.",
     )
     ui.table(
         gal.drop(columns="field"),
@@ -184,57 +235,35 @@ if len(gal):
         "stray spaces. Rows count every clean row with that fix; one row can have several."
     )
 
-# ---------------------------------------------------------------- macro
-ui.section("Macro indicators: clean series (line) and the raw values that were corrected (amber)")
-rawm = pd.read_csv(D.A.path("macro_raw"))
-cm = D.macro()
-ind = st.selectbox(
-    "Indicator",
-    [c for c in cm.columns if c not in ("Date", "Year", "Month")],
-    index=1,
-    format_func=lambda c: c.replace("_", " "),
+# ---------------------------------------------------------------- taxonomy
+top = err.groupby("group")["rows"].sum().sort_values(ascending=False)
+exp = st.expander(
+    f"All {len(err)} issue types by file: most fixes concern {top.index[0].lower()} ({top.iloc[0] / top.sum():.0%}), "
+    f"then {top.index[1].lower()} ({top.iloc[1] / top.sum():.0%}). Source: reports/data_quality.json"
 )
-r = rawm.assign(raw=pd.to_numeric(rawm[ind], errors="coerce"))[["Date", "raw"]]
-j = cm[["Date", ind]].merge(r.drop_duplicates("Date"), on="Date", how="left")
-diff = j[((j["raw"] - j[ind]).abs() > 1e-6 * (1 + j[ind].abs())) | j["raw"].isna()]
-dates = pd.to_datetime(cm["Date"])
-fig = go.Figure()
-fig.add_trace(
-    go.Scatter(
-        x=dates,
-        y=cm[ind],
-        name="clean",
-        mode="lines",
-        line=dict(color=T.HISTORY, width=1.8),
-        hovertemplate="%{x|%b %Y}: %{y:.2f}<extra>clean</extra>",
+tab = err.sort_values(["group", "rows"], ascending=[True, False])[["group", "issue", "file", "rows", "action"]]
+exp.dataframe(
+    tab,
+    hide_index=True,
+    width="stretch",
+    row_height=ui.ROW,
+    height=ui.ROW * (len(tab) + 1) + 3,
+    column_config={
+        "group": st.column_config.TextColumn("kind", width=120),
+        "issue": st.column_config.TextColumn("issue", width=330),
+        "file": st.column_config.TextColumn("file", width=140),
+        "rows": st.column_config.ProgressColumn(
+            "rows", format="%d", min_value=0, width=130, max_value=int(tab["rows"].max()), color=T.STEEL
+        ),
+        "action": st.column_config.TextColumn("action taken", width=400),
+    },
+)
+
+# ---------------------------------------------------------------- macro file
+macro_issues = iss[iss["file"] == "macro_indicators.csv"]
+if len(macro_issues):
+    ui.note(
+        f"Macro indicators: {int(macro_issues['rows'].sum())} values corrected ("
+        + "; ".join(f"{r.issue.replace('_', ' ')}: {r.action}" for r in macro_issues.itertuples())
+        + "). They feed the what-if scenarios, not the point forecast."
     )
-)
-fig.add_trace(
-    go.Scatter(
-        x=pd.to_datetime(diff["Date"]),
-        y=diff["raw"].fillna(diff[ind]),
-        name="raw value corrected",
-        mode="markers",
-        marker=dict(size=9, color=T.AMBER, symbol="circle-open", line=dict(width=2)),
-        customdata=np.c_[diff[ind], diff["raw"].isna()],
-        hovertemplate="%{x|%b %Y}: raw %{y:.2f} → clean %{customdata[0]:.2f}<extra></extra>",
-    )
-)
-lo, hi = float(np.nanmin([cm[ind].min(), diff["raw"].min()])), float(np.nanmax([cm[ind].max(), diff["raw"].max()]))
-pad = (hi - lo) * 0.08
-CH.add_projection_zone(
-    fig,
-    dates[dates >= pd.Timestamp(D.window().start)],
-    hi + pad,
-    bottom=min(lo - pad, 0) if lo < 0 else 0,
-    label="Given for the forecast window",
-    label_inside=False,
-)
-CH.zone_to_back(fig)
-fig.update_layout(
-    height=300,
-    yaxis=dict(title=None),
-    xaxis=dict(type="date", range=[dates.min(), dates.max() + pd.DateOffset(days=20)]),
-)
-ui.chart(fig)
-ui.note(f"{len(diff)} corrected values for this indicator. Indicators drive scenarios, not the point forecast.")

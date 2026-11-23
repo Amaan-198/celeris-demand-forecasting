@@ -129,12 +129,31 @@ def table(df, max_rows: int = 30, **kw) -> None:
     st.dataframe(df, hide_index=True, width="stretch", row_height=ROW, height=ROW * (min(rows, max_rows) + 1) + 3, **kw)
 
 
-def findings(items: list) -> None:
+def text_table(df, align: dict | None = None, widths: dict | None = None) -> None:
+    """A small static table whose cells wrap (st.dataframe cuts long text): hairline rows, header in the
+    muted label style. ``align`` maps column -> 'right'; ``widths`` maps column -> CSS width."""
+    align, widths = align or {}, widths or {}
+    head = "".join(
+        f"<th style='text-align:{align.get(c, 'left')};width:{widths.get(c, 'auto')}'>{html.escape(str(c))}</th>"
+        for c in df.columns
+    )
+    body = "".join(
+        "<tr>"
+        + "".join(f"<td style='text-align:{align.get(c, 'left')}'>{html.escape(str(v))}</td>" for c, v in r.items())
+        + "</tr>"
+        for _, r in df.iterrows()
+    )
+    st.markdown(
+        f"<table class='ttable'><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>", unsafe_allow_html=True
+    )
+
+
+def findings(items: list, key: str = "notes", start: int = 1) -> None:
     """Numbered notes, as in the notes block of a drawing: the figure leads the sentence and the
-    page holding the evidence is linked at the right."""
-    outer = st.container(key="notes")
-    for i, f in enumerate(items, 1):
-        with outer.container(key=f"note-{i}"):
+    page holding the evidence is linked at the right. ``key`` names the block (several per page)."""
+    outer = st.container(key=f"notes-{key}")
+    for i, f in enumerate(items, start):
+        with outer.container(key=f"note-{key}-{i}"):
             n, body, link = st.columns([0.035, 0.73, 0.235], vertical_alignment="top")
             n.markdown(f"<div class='nnum'>{i}</div>", unsafe_allow_html=True)
             body.markdown(

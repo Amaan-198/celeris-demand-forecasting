@@ -30,6 +30,7 @@ customer_events = true           # strikes / shutdowns (learned factor) and perm
 break_min_months = 6             # months after a permanent break needed to re-estimate the level
 ramp_months = 12                 # learned launch ramp length (0 = off)
 fade_months = 6                  # learned phase-out before end of life (0 = off)
+fade_monotone = true             # phase-out may only fall towards end of life (noise pooled)
 cold_start = true                # forecast series without history (new launches)
 cold_scale = 0.6                 # calibration of the cold-start prior (backtested)
 
@@ -38,6 +39,7 @@ fit_window = 72
 exclude_years = [2020]
 season = true
 prebuy = true
+prebuy_min_pct = 6.0             # only increases this large (%) pre-buy: 2023 (9 %) did, 2-5 % did not
 ev = true
 macro = false                    # family macro regressions (tested: unstable, off)
 max_vars = 3

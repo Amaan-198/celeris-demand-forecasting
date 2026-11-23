@@ -38,6 +38,7 @@ class Params:
     customer_events: bool = True  # customer strikes/shutdowns (learned factor) + level breaks
     break_min_months: int = 6  # months after a permanent break needed to re-estimate the level
     fade_months: int = 6  # phase-out profile length before EOL (0 = off)
+    fade_monotone: bool = False  # phase-out may only fall towards EOL (pooled where noise reverses it)
     cold_start: bool = True  # forecast series without history (new launches)
     cold_scale: float = 0.6  # calibration of the cold-start level prior (backtested)
     ramp_months: int = 12  # launch ramp-up profile length (months since launch, 0 = off)
@@ -79,11 +80,31 @@ def fit_ramp(
     return out
 
 
+def pool_adjacent(v: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Weighted least-squares fit of ``v`` that is non-decreasing in index order (pool adjacent violators)."""
+    blocks: list[list[float]] = []  # [mean, weight, length]
+    for x, wt in zip(v, w):
+        blocks.append([float(x), float(wt), 1])
+        while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
+            m2, w2, n2 = blocks.pop()
+            m1, w1, n1 = blocks.pop()
+            blocks.append([(m1 * w1 + m2 * w2) / (w1 + w2), w1 + w2, n1 + n2])
+    return np.concatenate([np.full(n, m) for m, _, n in blocks])
+
+
 def fit_fade(
-    L: pd.DataFrame, attrs: pd.DataFrame, dm: DriverModel, eol_t: pd.Series, t0: int, months: int
+    L: pd.DataFrame,
+    attrs: pd.DataFrame,
+    dm: DriverModel,
+    eol_t: pd.Series,
+    t0: int,
+    months: int,
+    monotone: bool = False,
 ) -> np.ndarray:
     """Log demand in the last ``months`` months up to EOL (index 0 = EOL month) relative
-    to the series' level 7..18 months before EOL, from SKUs already discontinued."""
+    to the series' level 7..18 months before EOL, from SKUs already discontinued. With ``monotone``
+    the profile may only fall towards EOL: months where noise reverses it are pooled (weighted by
+    the number of observations)."""
     out = np.zeros(months)
     done = eol_t[eol_t <= t0]
     d = L[(L["latent"] > 0) & L["SKU_ID"].isin(done.index)].copy()
@@ -102,6 +123,9 @@ def fit_fade(
     dev = (y["r"] - y["lvl"]).groupby(y["m"]).median()
     for m, v in dev.items():
         out[int(m)] = min(v, 0.0)
+    if monotone and len(dev):
+        n = y.groupby("m").size().reindex(range(months), fill_value=0).to_numpy(float)
+        out = np.minimum(pool_adjacent(out, np.maximum(n, 1.0)), 0.0)
     return out
 
 
@@ -248,7 +272,7 @@ class StructuralForecaster(Forecaster):
         eol = sku["EOL_Date"].dropna()
         self.eol_t = pd.Series(P.month_index(eol.to_numpy()), index=eol.index) if len(eol) else pd.Series(dtype=int)
         self.ramp = fit_ramp(L, attrs, dm, self.launch_t, t0, p.ramp_months) if p.ramp_months else None
-        self.fade = fit_fade(L, attrs, dm, self.eol_t, t0, p.fade_months) if p.fade_months else None
+        self.fade = fit_fade(L, attrs, dm, self.eol_t, t0, p.fade_months, p.fade_monotone) if p.fade_months else None
         # customer events: temporary (factor learned from past events) and permanent breaks
         cevs = CE.parse(ctx.events) if p.customer_events else []
         self.event_factor = CE.fit_temporary_factor(hist, cevs, t0) if cevs else None
@@ -381,6 +405,7 @@ class StructuralForecaster(Forecaster):
         return {
             "season_log": dict(zip(range(1, 13), map(float, dm.season))),
             "prebuy_log_per_pct": dict(zip(["Nov", "Dec", "Jan", "Feb"], map(float, dm.prebuy))),
+            "prebuy_min_pct": float(dm.cfg.prebuy_min_pct),
             "ev_coef_per_EVI_point": dm.ev_coef,
             "holiday_log_effects": dict(zip(hol.names, map(float, hol.beta))) if hol else {},
             "launch_ramp_log": list(map(float, self.ramp)) if self.ramp is not None else [],

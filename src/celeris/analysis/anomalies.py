@@ -269,7 +269,7 @@ def real_events(
         "Market Entry": "young MEA series handled by recency-weighted level",
         "System": "missing rows treated as missing, not zero",
         "Logistics": "kept (orders recorded by requested month)",
-        "Price Change": "pre-buy (Nov-Dec) / dip (Jan-Feb) modelled, scaled by increase size",
+        "Price Change": "pre-buy (Nov-Dec) / dip (Jan-Feb) modelled for large increases only (2023: 9 %)",
     }
     for r in ev.itertuples():
         out.append(
@@ -486,3 +486,123 @@ def build_register(
     reg = pd.concat([reg, pd.DataFrame(statistical_outliers(panel, reg, events))], ignore_index=True)
     reg.insert(0, "anomaly_id", [f"AN-{i:06d}" for i in range(1, len(reg) + 1)])
     return reg
+
+
+# How each kind of register entry was recognised and what was done, in plain words, for the
+# dashboard (matches the rules above; data errors are summarised in one row, detailed on Data health).
+EVIDENCE: dict[str, tuple[str, str, str]] = {  # type -> (kind, how it was recognised, what was done)
+    "stockout_listed": (
+        "Stockout (listed)",
+        "In the stockout file: less was shipped than requested",
+        "requested units used as demand",
+    ),
+    "stockout_suspected": (
+        "Stockout (not listed)",
+        "During a supply constraint, units fell below 0.6× the usual level and the next month caught up above 1.3×",
+        "flagged; shortfall and catch-up net out in the level",
+    ),
+    "holiday_shutdown": (
+        "Plant shutdown month",
+        "No order in the same calendar month in each of the last two years",
+        "that month forecast as zero; its demand carried to the next order",
+    ),
+    "one_off_order": (
+        "One-off order",
+        "The demand behind an order is over 3× the series' median month",
+        "kept in history; capped at 3× when estimating the level",
+    ),
+    "ordering_cycle_change": (
+        "Ordering-cycle change",
+        "The detected cycle (monthly, every 2nd month, quarterly, 2 of 3) or its order months change; "
+        "switching is penalised, so a single odd month does not count",
+        "each period de-lumped with the cycle in force",
+    ),
+    "customer_switch": (
+        "Customer switch",
+        "The account moves to another customer after name typos are matched, so it is not a spelling variant",
+        "series continues under the new customer",
+    ),
+    "lost_account": (
+        "Lost account",
+        "No order in the last four months the cycle expected one, or none for nine months",
+        "forecast set to zero",
+    ),
+    "calendar_event": (
+        "Calendar event",
+        "Listed in the events calendar: price changes, disruptions, customer events, a market entry, system issues",
+        "modelled by type (pre-buying, learned event factors, excluded from fits)",
+    ),
+    "outlier_high": (
+        "Unusually high month",
+        "Over 3.5 robust standard deviations above the series' rolling median, and nothing on the calendar explains it",
+        "kept: no evidence of an error; the level estimate is robust to it",
+    ),
+    "outlier_low": (
+        "Unusually low month",
+        "Over 3.5 robust standard deviations below the series' rolling median, and nothing on the calendar explains it",
+        "kept: no evidence of an error; the level estimate is robust to it",
+    ),
+    "sales_before_launch": (
+        "Sale before launch date",
+        "Transactions dated before the SKU master's launch date",
+        "transactions trusted: launch taken as the first sale",
+    ),
+    "sales_after_eol": (
+        "Sale after end of life",
+        "Transactions dated after the SKU master's end-of-life date",
+        "forecast zero after end of life",
+    ),
+    "sku_without_history": (
+        "SKU without sales",
+        "In the SKU master but never sold (planned launches)",
+        "cold-start forecast from the regional launch level",
+    ),
+}
+DATA_ERRORS = (
+    "Data error",
+    "Failed a rule: date and label formats, duplicates, units × price ≠ revenue, scale and sign checks",
+    "fixed in cleaning (see Data health)",
+)
+
+
+def evidence_table(register: pd.DataFrame) -> pd.DataFrame:
+    """One row per kind of entry: category, number of entries, how it was recognised, what was done.
+    Data errors are one row; calendar events are grouped."""
+    r = register.assign(type=register["type"].where(~register["type"].str.startswith("event_"), "calendar_event"))
+    n = r.groupby(["category", "type"]).size().rename("entries").reset_index()
+    errors = n[n["category"] == "data_error"]
+    rows = [(*DATA_ERRORS, "data_error", int(errors["entries"].sum()))] if len(errors) else []
+    for t in n[n["category"] != "data_error"].itertuples():
+        kind, how, act = EVIDENCE.get(t.type, (t.type.replace("_", " ").capitalize(), "", ""))
+        rows.append((kind, how, act, t.category, int(t.entries)))
+    out = pd.DataFrame(rows, columns=["kind", "how", "action", "category", "entries"])
+    order = {"real_event": 0, "statistical": 1, "master_data": 2, "data_error": 3}
+    return (
+        out.assign(o=out["category"].map(order))
+        .sort_values(["o", "entries"], ascending=[True, False])
+        .drop(columns="o")
+        .reset_index(drop=True)
+    )
+
+
+SHOWCASE = {
+    "units_scale",
+    "units_sign",
+    "units_missing",
+    "stockout_listed",
+    "ordering_cycle_change",
+    "lost_account",
+    "customer_switch",
+    "one_off_order",
+    "outlier_high",
+    "holiday_shutdown",
+}
+
+
+def showcase_rank(register: pd.DataFrame) -> pd.Series:
+    """Series ranked for a first look: most different kinds of entry (fixed errors and real events),
+    then fewest entries in total (a readable chart)."""
+    r = register.dropna(subset=["SKU_ID", "Region"])
+    g = r.groupby(["SKU_ID", "Region"])["type"]
+    kinds = g.agg(lambda t: len(set(t) & SHOWCASE))
+    return (kinds * 1000 - g.size()).sort_values(ascending=False)

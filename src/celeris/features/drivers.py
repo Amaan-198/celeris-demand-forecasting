@@ -36,13 +36,19 @@ PRICE_INCREASE = {
 EVI = "EV_Adoption_Index"
 
 
-def prebuy_features(t: np.ndarray) -> np.ndarray:
-    """Columns [Nov, Dec, Jan, Feb] x size (pct) of the relevant 1-January price increase."""
+def prebuy_features(t: np.ndarray, min_pct: float = 0.0) -> np.ndarray:
+    """Columns [Nov, Dec, Jan, Feb] x size (pct) of the relevant 1-January price increase.
+    Increases smaller than ``min_pct`` count as zero (no pre-buying expected)."""
     t = np.asarray(t, dtype=int)
     year = 2019 + t // 12
     moy = t % 12 + 1
-    nxt = np.array([PRICE_INCREASE.get(y + 1, 0.0) for y in year])
-    cur = np.array([PRICE_INCREASE.get(y, 0.0) for y in year])
+
+    def size(y: int) -> float:
+        v = PRICE_INCREASE.get(y, 0.0)
+        return v if v >= min_pct else 0.0
+
+    nxt = np.array([size(y + 1) for y in year])
+    cur = np.array([size(y) for y in year])
     return np.column_stack(
         [
             np.where(moy == 11, nxt, 0),
@@ -68,6 +74,7 @@ class DriverConfig:
     min_gain: float = 0.02  # stop adding drivers if SSE improves < 2%
     season: bool = True
     prebuy: bool = True
+    prebuy_min_pct: float = 0.0  # increases below this size get no pre-buy effect
     macro: bool = True
     ev: bool = True
     candidates: tuple | None = None  # restrict indicators (None = all except EVI)
@@ -90,7 +97,7 @@ class DriverModel:
         if self.cfg.season:
             out += self.season[t % 12]
         if self.cfg.prebuy:
-            out += prebuy_features(t) @ self.prebuy
+            out += prebuy_features(t, self.cfg.prebuy_min_pct) @ self.prebuy
         if self.cfg.macro and fam in self.fam_terms:
             _, terms = self.fam_terms[fam]
             for ind, lag, c in terms:
@@ -153,7 +160,7 @@ class DriverModel:
             idx = r.groupby([d["Product_Family"], d["t"]]).mean().unstack(0)
             T = idx.index.to_numpy()
             seas = np.eye(12)[T % 12] if cfg.season else np.zeros((len(T), 0))
-            pre = prebuy_features(T) if cfg.prebuy else np.zeros((len(T), 0))
+            pre = prebuy_features(T, cfg.prebuy_min_pct) if cfg.prebuy else np.zeros((len(T), 0))
             # shared season + prebuy from the all-family mean (with its own drivers)
             allm = idx.mean(axis=1).to_numpy()
             base = (
@@ -167,7 +174,8 @@ class DriverModel:
             ns = seas.shape[1]
             self.season = (ba[:12] - ba[:12].mean()) if cfg.season else np.zeros(12)
             self.prebuy = ba[ns : ns + 4] if cfg.prebuy else np.zeros(4)
-            cal = (self.season[T % 12] if cfg.season else 0) + (prebuy_features(T) @ self.prebuy if cfg.prebuy else 0)
+            pb = prebuy_features(T, cfg.prebuy_min_pct) @ self.prebuy if cfg.prebuy else 0
+            cal = (self.season[T % 12] if cfg.season else 0) + pb
             # per-family drivers on the calendar-adjusted index
             if selected is None:
                 selected = {}

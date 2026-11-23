@@ -33,7 +33,12 @@ ui.kpis(
             ", ".join(fut.sort_values("Launch_Date")["SKU_ID"]),
         ),
         ("End-of-life in the window", f"{len(eol_skus)}", ", ".join(eol_skus)),
-        ("Forecast units from launches", CH.fmt(new_units), "no history; regional prior × learned ramp", True),
+        (
+            "Forecast units from launches",
+            CH.fmt(new_units),
+            "no history: regional launch level × ramp",
+            True,
+        ),
         ("Months to reach mature volume", f"{mature}", f"starting at {ramp[0]:.0%} of the mature level"),
     ]
 )
@@ -134,8 +139,10 @@ ui.note(
 )
 
 ui.section(
-    "Launches start from the regional prior: error cut from 100% to 74%",
-    "Ramp-up and phase-out shapes learned from past transitions.",
+    f"New SKUs start at {ramp[0]:.0%} of their mature volume and reach it after {mature} months; old ones fade to "
+    f"{fade[0]:.0%} by their end-of-life month",
+    "Both shapes are learned from past launches and phase-outs; the forecast applies them to every launch and "
+    "end of life in the window.",
 )
 c1, c2 = st.columns(2, gap="large")
 with c1:

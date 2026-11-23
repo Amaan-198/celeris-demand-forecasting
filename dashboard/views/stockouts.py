@@ -1,4 +1,3 @@
-import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -32,71 +31,30 @@ ui.kpis(
     ]
 )
 
-m = s.groupby("Date")[["Requested_Units", "Shipped_Units", "Lost_Units", "Backordered_Units"]].sum().reset_index()
-m["dt"] = pd.to_datetime(m["Date"])
 ui.section(
     f"Stockouts hid {s['Lost_Units'].sum() / req:.0%} of requested units; the forecast learns from requests",
-    "Months with a recorded stockout only.",
+    "Months with a recorded stockout only. Grey bands: supply constraints from the events calendar.",
 )
-fig = go.Figure()
-fig.add_trace(
-    go.Scatter(
-        x=m["dt"],
-        y=m["Shipped_Units"],
-        name="Shipped",
-        mode="lines",
-        line=dict(color=T.HISTORY, width=1.6),
-        hovertemplate="%{y:,.0f} shipped<extra></extra>",
-    )
-)
-fig.add_trace(
-    go.Scatter(
-        x=m["dt"],
-        y=m["Requested_Units"],
-        name="Requested",
-        mode="lines",
-        fill="tonexty",
-        fillcolor="rgba(214,69,65,0.18)",
-        line=dict(color=T.STATUS["critical"], width=1.6),
-        hovertemplate="%{y:,.0f} requested<extra></extra>",
-    )
-)
-for e in D.events().query("Event_Type == 'Supply Constraint'").itertuples():  # from the events calendar
-    a, b = pd.Period(e.Start_Month, "M"), pd.Period(e.End_Month, "M")
-    fig.add_vrect(x0=a.start_time, x1=b.end_time, fillcolor=T.GRID, opacity=0.7, line_width=0, layer="below")
-    fig.add_annotation(  # bottom of the band: the lines run through its upper part
-        x=a.start_time,
-        y=0,
-        yref="paper",
-        showarrow=False,
-        xanchor="left",
-        yanchor="bottom",
-        xshift=4,
-        yshift=4,
-        text=f"{e.Scope_Value}<br>supply allocation<br>{a.strftime('%b %Y')} – {b.strftime('%b %Y')}",
-        align="left",
-        font=dict(size=11, color=T.INK2),
-    )
-fig.update_layout(height=340, yaxis=dict(rangemode="tozero"))
-ui.chart(fig)
+ui.chart(CH.stockout_gap(s, D.events()))
 
-c1, c2 = st.columns(2, gap="large")
+r = (
+    s.groupby("Reason")
+    .agg(months=("Date", "size"), lost=("Lost_Units", "sum"), bo=("Backordered_Units", "sum"))
+    .sort_values("lost")
+)
+top = r["lost"].idxmax() if len(r) else None
+c1, c2 = st.columns([1.4, 1], gap="large", vertical_alignment="center")
 with c1:
-    r = (
-        s.groupby("Reason")
-        .agg(months=("Date", "size"), lost=("Lost_Units", "sum"), bo=("Backordered_Units", "sum"))
-        .sort_values("lost")
-    )
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
             x=r["lost"],
             y=r.index,
             orientation="h",
-            name="Lost",
+            name="Never shipped",
             marker=dict(color=T.STATUS["critical"]),
             customdata=r["months"],
-            hovertemplate="%{y}<br>%{x:,.0f} lost units in %{customdata} months<extra></extra>",
+            hovertemplate="%{y}<br>%{x:,.0f} units never shipped, in %{customdata} months<extra></extra>",
         )
     )
     fig.add_trace(
@@ -104,79 +62,91 @@ with c1:
             x=r["bo"],
             y=r.index,
             orientation="h",
-            name="Back-ordered",
+            name="Shipped a month late",
             marker=dict(color=T.SOFT),
-            hovertemplate="%{y}<br>%{x:,.0f} back-ordered units<extra></extra>",
+            hovertemplate="%{y}<br>%{x:,.0f} units shipped a month late<extra></extra>",
         )
     )
     fig.update_layout(
-        title="Shortfall by cause",
+        title="Shortfall by recorded cause",
         barmode="stack",
-        height=280,
+        height=260,
         hovermode="closest",
         yaxis=dict(ticksuffix="  "),
         legend=dict(traceorder="normal"),
     )
     ui.chart(fig)
 with c2:
-    fam = s.groupby("Product_Family")["Lost_Units"].sum()
-    ui.chart(
-        CH.ranked_bars(
-            fam, "Lost units by family", text=[CH.fmt(v) for v in fam.sort_values()], hover="%{y}: %{x:,.0f} lost units"
+    if top is not None and r["lost"].sum() > 0:
+        fam = s.groupby("Product_Family")["Lost_Units"].sum().sort_values(ascending=False)
+        late = r["bo"].sum() / (r["bo"].sum() + r["lost"].sum())
+        text = (
+            f"<b>{top}</b> accounts for {r.at[top, 'lost'] / r['lost'].sum():.0%} of the units never shipped"
+            if len(r) > 1
+            else f"Every stockout in this selection was recorded as <b>{top}</b>"
         )
-    )
+        if len(fam) > 1:
+            text += f", and <b>{fam.index[0]}</b> for {fam.iloc[0] / fam.sum():.0%} by family"
+        text += f". Of the shortfall, {late:.0%} was shipped a month late; the rest was never shipped."
+        st.markdown(f"<div class='lede'>{text}</div>", unsafe_allow_html=True)
 
-ui.section("Recorded stockout months, largest shortfall first")
 tab = s.sort_values(["Lost_Units", "Backordered_Units", "Date"], ascending=[False, False, True]).drop(
     columns=["Customer_Name", "Sales_Channel", "Fill_Rate_Pct"]
 )
 asked = tab["Requested_Units"] + tab["Carried_In_Units"]
 tab.insert(tab.columns.get_loc("Lost_Units") + 1, "fill", 100 * tab["Shipped_Units"] / asked.where(asked > 0))
 num = lambda label: st.column_config.NumberColumn(label, format="localized")  # noqa: E731
-ui.table(
-    tab,
-    10,
-    column_config={
-        "Date": "month",
-        "SKU_ID": "SKU",
-        "Region": "region",
-        "Product_Family": "family",
-        "Requested_Units": num("requested"),
-        "Carried_In_Units": num("carried in"),
-        "Shipped_Units": num("shipped"),
-        "Backordered_Units": num("back-ordered"),
-        "Lost_Units": num("lost"),
-        "Stockout_Days": num("days out"),
-        "Reason": "reason",
-        "fill": st.column_config.ProgressColumn(
-            "fill rate", format="%.0f%%", min_value=0, max_value=100, color=T.STEEL
-        ),
-    },
-)
-ui.note(
-    f"{int((s['Requested_Units'] + s['Carried_In_Units'] == 0).sum()):,} records fall in off-cycle months with "
-    "nothing requested; they have no fill rate."
-)
-if len(sus):
-    reasons = sus["reason"].dropna().unique()
-    during = sorted(set(sus["reason"].str.extract(r"during ([^;,]+)", expand=False).dropna()))
-    ui.section(
-        f"{len(sus)} more stockouts are suspected but missing from the stockout file",
-        "Each is a shortfall followed by a catch-up the next month"
-        + (f", during supply constraint {', '.join(during)}" if during else "")
-        + ". The stockout file is known to be incomplete.",
-    )
-    cols = ["Date_From", "SKU_ID", "Region", "Customer_Name", "observed", "expected"]
+with st.expander(f"All {len(s):,} recorded stockout months, largest shortfall first"):
     ui.table(
-        sus.sort_values("Date_From")[cols + (["reason"] if len(reasons) > 1 else [])],
-        8,
+        tab,
+        12,
         column_config={
-            "Date_From": "month",
+            "Date": "month",
             "SKU_ID": "SKU",
             "Region": "region",
-            "Customer_Name": "customer",
-            "observed": st.column_config.NumberColumn("shipped", format="%.0f"),
-            "expected": st.column_config.NumberColumn("usual level", format="%.0f"),
-            "reason": st.column_config.TextColumn("reason", width="large"),
+            "Product_Family": "family",
+            "Requested_Units": num("requested"),
+            "Carried_In_Units": num("carried in"),
+            "Shipped_Units": num("shipped"),
+            "Backordered_Units": num("back-ordered"),
+            "Lost_Units": num("lost"),
+            "Stockout_Days": num("days out"),
+            "Reason": "reason",
+            "fill": st.column_config.ProgressColumn(
+                "fill rate", format="%.0f%%", min_value=0, max_value=100, color=T.STEEL
+            ),
         },
     )
+    ui.note(
+        f"{int((s['Requested_Units'] + s['Carried_In_Units'] == 0).sum()):,} records fall in months the customer "
+        "does not order in (its ordering cycle), so nothing was requested and there is no fill rate."
+    )
+
+if len(sus):
+    reasons = sus["reason"].dropna().unique()
+    ids = sorted(set(sus["reason"].str.extract(r"during (EV-\d+)", expand=False).dropna()))
+    desc = D.events().set_index("Event_ID")["Description"]
+    during = [desc.get(e, e).split(" - ")[0].lower() for e in ids]
+    ui.section(
+        f"The stockout file is incomplete: {len(sus)} more months look like stockouts",
+        "Not listed, but each falls inside a supply constraint"
+        + (f" ({', '.join(during)})" if during else "")
+        + ": units dropped below 0.6× the usual level and the next month caught up above 1.3×, the signature of a "
+        "back-order. They are flagged in the anomaly register; a one-month shortfall and its catch-up net out in the "
+        "level the forecast uses.",
+    )
+    cols = ["Date_From", "SKU_ID", "Region", "Customer_Name", "observed", "expected"]
+    with st.expander(f"The {len(sus)} suspected months"):
+        ui.table(
+            sus.sort_values("Date_From")[cols + (["reason"] if len(reasons) > 1 else [])],
+            12,
+            column_config={
+                "Date_From": "month",
+                "SKU_ID": "SKU",
+                "Region": "region",
+                "Customer_Name": "customer",
+                "observed": st.column_config.NumberColumn("shipped", format="%.0f"),
+                "expected": st.column_config.NumberColumn("usual level", format="%.0f"),
+                "reason": st.column_config.TextColumn("reason", width="large"),
+            },
+        )

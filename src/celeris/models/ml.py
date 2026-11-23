@@ -187,6 +187,7 @@ class LGBMForecaster(Forecaster):
             "to_eol": np.minimum(M["eol_t"][s_idx] - Tt, 60),
             "series_age": o - ser["t_first"].to_numpy(),
         }
+        # every increase with its size: the trees learn the shape of the response (only large ones moved orders)
         pb = prebuy_features(Tt)
         for j, n in enumerate(["pb_nov", "pb_dec", "pb_jan", "pb_feb"]):
             f[n] = pb[:, j]

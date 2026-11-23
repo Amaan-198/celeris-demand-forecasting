@@ -10,6 +10,7 @@ import theme as T
 import ui
 from celeris.data import panel as P
 from celeris.evaluation.backtest import wape
+from celeris.features.drivers import PRICE_INCREASE
 
 KEY = ["SKU_ID", "Region"]
 w = D.window()
@@ -198,9 +199,22 @@ if regime != "M":
         "step 2 divides each order over those months; the forecast is made on that steady monthly level "
         "and step 3 re-collects it into the order months."
     )
+min_pct = D.model_card().get("prebuy_min_pct", 0.0)
+in_window = {y: v for y, v in PRICE_INCREASE.items() if w.start <= f"{y}-01" <= w.end}  # Januaries in the window
+triggered = [y for y, v in in_window.items() if v >= min_pct]
 facts.append(
-    "<b>Level.</b> Recent months count most and one-off orders are capped. "
-    "Season and pre-buying before the January price increases are shared across all series."
+    "<b>Level.</b> Recent months count most and one-off orders are capped. The month-of-year season is shared "
+    "across all series. "
+    + (
+        f"Pre-buying applies only to January price increases of at least {min_pct:g}%"
+        + (
+            f": {', '.join(f'{in_window[y]:g}% in {y}' for y in triggered)}."
+            if triggered
+            else f", so none in the window ({', '.join(f'{v:g}% in {y}' for y, v in in_window.items())})."
+        )
+        if min_pct > 0
+        else "Pre-buying scales with the size of each January price increase."
+    )
 )
 hol = fs[fs["holiday_effect"] < 0.99]
 if len(hol):

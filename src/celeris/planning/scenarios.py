@@ -37,6 +37,11 @@ def implausible(el: dict, indicator: str) -> list[str]:
     return sorted(out)
 
 
+def weak(el: dict, indicator: str) -> list[str]:
+    """Families whose link to ``indicator`` is too weak to count (|r| below ``MIN_CORR``)."""
+    return sorted(f for f, d in el.items() if abs(d.get(indicator, {}).get("corr", 0.0)) < MIN_CORR)
+
+
 def indicator_log_effect(
     forecast: pd.DataFrame, el: dict, indicator: str, shock: float, base_level: float, start: str
 ) -> np.ndarray:
@@ -62,11 +67,16 @@ def ev_log_effect(forecast: pd.DataFrame, coef: dict, shock: float, start: str) 
 
 
 def price_log_effect(
-    forecast: pd.DataFrame, prebuy: dict, increase: float, announced: float, january: str
+    forecast: pd.DataFrame, prebuy: dict, increase: float, announced: float, january: str, min_pct: float = 0.0
 ) -> np.ndarray:
     """Pre-buying around a 1-January price increase of ``increase`` % instead of ``announced`` %.
-    ``prebuy`` holds the learned log effect per percentage point for Nov, Dec, Jan, Feb."""
+    ``prebuy`` holds the learned log effect per percentage point for Nov, Dec, Jan, Feb; increases below
+    ``min_pct`` trigger no pre-buying (the model's own rule), so only the part above it counts."""
     jan = pd.Period(january, "M")
     months = {str(jan - 2): "Nov", str(jan - 1): "Dec", str(jan): "Jan", str(jan + 1): "Feb"}
-    d = increase - announced
+
+    def size(x: float) -> float:
+        return x if x >= min_pct else 0.0
+
+    d = size(increase) - size(announced)
     return forecast["Date"].map(lambda m: prebuy[months[m]] * d if m in months else 0.0).to_numpy(float)

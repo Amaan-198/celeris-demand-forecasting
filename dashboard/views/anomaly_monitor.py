@@ -2,10 +2,10 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.analysis import anomalies as AN
 
 reg = D.apply(D.register())
 h = D.apply(D.history())
@@ -18,7 +18,6 @@ CAT = {
 }
 NICE = lambda t: t.replace("_", " ")  # noqa: E731
 KEY = ["SKU_ID", "Region"]
-TOP = 5  # types shown per category in the summary; the rest are folded into "other"
 
 fixed_rows = (
     reg[reg["category"] == "data_error"].dropna(subset=["Date_From"]).drop_duplicates(["Date_From", *KEY]).shape[0]
@@ -36,7 +35,11 @@ ui.kpis(
 )
 
 # ---------------------------------------------------------------- series view
-ui.section("Flagged points on a series")
+ui.section(
+    "Flagged points on a series",
+    "Crosses (✕) are data errors that were fixed, dots (●) real events that were modelled, diamonds (◆) unusual "
+    "months kept as they are; the legend gives the colours. The first series offered shows the most kinds of flag.",
+)
 series_reg = reg.dropna(subset=["SKU_ID", "Region", "Date_From"])
 rank = (
     series_reg[series_reg["category"] != "data_error"].groupby(["SKU_ID", "Region"]).size().sort_values(ascending=False)
@@ -45,7 +48,9 @@ all_series = sorted(set(zip(h["SKU_ID"], h["Region"])))
 if not all_series:
     st.info("No series for this selection. Clear a filter to see more.")
     st.stop()
-default = rank.index[0] if len(rank) else all_series[0]
+show = AN.showcase_rank(reg)
+show = [k for k in show.index if k in set(all_series)]
+default = show[0] if show else (rank.index[0] if len(rank) else all_series[0])
 c1, _ = st.columns([1.3, 2])
 sel = c1.selectbox(
     "Series",
@@ -74,7 +79,7 @@ if len(gap):  # light band per missing month, with the register's reason on hove
             width=28 * 24 * 3600 * 1000,
             marker=dict(color=T.GRID, line=dict(width=0)),
             name="Units missing (not zero)",
-            customdata=gap.map(why).fillna("no record for this month"),
+            customdata=gap.map(why).astype(object).fillna("no record for this month"),
             hovertemplate="%{x|%b %Y}: units missing<br>%{customdata}<extra></extra>",
         )
     )
@@ -103,9 +108,15 @@ if s["stockout"].any():
         )
     )
 yv = s.set_index("Date")["Demand"]
+ru = D.raw_units()
+ru = ru[(ru["SKU_ID"] == sel[0]) & (ru["Region"] == sel[1])].set_index("Date")["raw"]
 for c in cats:
     d = a[a["category"] == c].copy()
     d["y"] = d["Date_From"].map(yv)
+    recorded = d["Date_From"].map(ru)
+    d["action"] = d["action"].fillna("") + recorded.where(recorded.notna() & d["type"].str.startswith("units"), "").map(
+        lambda v: f" (recorded as {v})" if v else ""
+    )
     d = d.dropna(subset=["y"])  # entries in missing months are explained by the band, not drawn at 0
     if d.empty:
         continue
@@ -144,52 +155,24 @@ if len(facts):
         unsafe_allow_html=True,
     )
 
-# ---------------------------------------------------------------- summary
+# ---------------------------------------------------------------- how each kind was told apart
+ev = AN.evidence_table(reg)
+n_err = int(ev.loc[ev["category"] == "data_error", "entries"].sum())
+n_real = int(ev.loc[ev["category"] != "data_error", "entries"].sum())
 ui.section(
-    f"{(reg['category'] == 'data_error').mean():.0%} of entries are data errors, fixed in cleaning",
-    "Data errors count one entry per fix; events one per series-month or calendar event.",
+    f"Errors were fixed; {n_real:,} real or unusual points were kept and modelled, not cleaned away",
+    "How each kind of flag was recognised and what was done with it. Data errors are one row here; Data health "
+    "shows each kind with a real before-and-after record.",
 )
-summ = (
-    reg.assign(type=reg["type"].where(~reg["type"].str.startswith("event_"), "calendar event"))
-    .groupby(["category", "type"])
-    .size()
-    .rename("n")
-    .reset_index()
-    .sort_values("n", ascending=False)
+ev["category"] = ev["category"].map(lambda c: CAT.get(c, (c,))[0])
+ev["entries"] = ev["entries"].map("{:,}".format)
+ui.text_table(
+    ev[["kind", "category", "entries", "how", "action"]].rename(
+        columns={"how": "how it was recognised", "action": "what was done"}
+    ),
+    align={"entries": "right"},
+    widths={"kind": "15%", "category": "13%", "entries": "6%", "how it was recognised": "38%"},
 )
-pos = summ.groupby("category").cumcount()
-rest = summ[pos >= TOP].groupby("category").agg(n=("n", "sum"), k=("type", "size")).reset_index()
-OTHER = {"data_error": "other data errors", "real_event": "other events"}
-rest["type"] = [f"{OTHER.get(c, 'other')} ({k} types)" for c, k in zip(rest["category"], rest["k"])]
-summ = pd.concat([summ[pos < TOP], rest[["category", "type", "n"]]])
-summ["other"] = summ["type"].str.startswith("other ")
-summ = summ.sort_values(["category", "other", "n"], ascending=[False, False, True])
-fig = go.Figure()
-for c in ["data_error", "real_event", "statistical", "master_data"]:
-    d = summ[summ["category"] == c]
-    if len(d):
-        fig.add_trace(
-            go.Bar(
-                x=d["n"],
-                y=d["type"].map(NICE),
-                orientation="h",
-                name=CAT[c][0],
-                marker=dict(color=CAT[c][1]),
-                text=[f"{v:,}" for v in d["n"]],
-                textposition="outside",
-                cliponaxis=False,
-                hovertemplate="%{y}: %{x:,}<extra></extra>",
-            )
-        )
-fig.update_layout(
-    height=40 + 22 * len(summ),
-    hovermode="closest",
-    bargap=0.25,
-    xaxis=CH.log_axis("entries (log scale)"),
-    yaxis=dict(ticksuffix="  "),
-    legend=dict(traceorder="normal"),
-)
-ui.chart(fig)
 
 # ---------------------------------------------------------------- register
 ui.section("Anomaly register")

@@ -5,11 +5,12 @@ what it shows, how to read it, and where its numbers come from. Every figure on 
 pipeline outputs (`python -m celeris.pipeline`); nothing is typed in by hand.
 
 Start the dashboard with `streamlit run dashboard/app.py` after running the pipeline. The screenshots
-show all series with no filter applied; regenerate them with `python docs/screenshots.py` (see the script
-for setup).
+show all series with no filter applied, in full colour; regenerate them with `python docs/screenshots.py`
+(see the script for setup).
 
 **Contents:** [Layout](#layout-and-navigation) · [Reading key](#reading-key) · [Coverage](#coverage) ·
-[Executive overview](#executive-overview) · [Data health](#data-health) ·
+[Executive overview](#executive-overview) · [What the data hides](#what-the-data-hides) ·
+[Data health](#data-health) ·
 [Demand explorer](#demand-explorer) · [Anomaly monitor](#anomaly-monitor) ·
 [Stockouts & lost sales](#stockouts--lost-sales) · [Macro drivers & EV shift](#macro-drivers--ev-shift) ·
 [How the forecast works](#how-the-forecast-works) · [Forecast & accuracy](#forecast--accuracy) ·
@@ -23,11 +24,11 @@ for setup).
 
 | Element | What it does |
 |---|---|
-| **Top bar** | Product mark (*Celeris demand planning*, with the hatched forecast swatch) and the menu in four groups: *Overview*, *History*, *Forecast*, *Planning*. Each group opens a list of its pages. |
+| **Top bar** | Product mark (*Celeris demand planning*, with the hatched forecast swatch) and the menu in four groups: *Overview* (Executive overview, What the data hides), *History*, *Forecast*, *Planning*. Each group opens a list of its pages. |
 | **Page header** | Page title and a one-line description of what the page answers. |
-| **Shared filter bar** | Five multi-select filters, *Family → SKU → Region → Channel → Customer*. They cascade: each one only offers values that exist within the filters to its left. Selections persist when you change page, and every chart, figure and table on the page follows them. *Reset* clears all five. Two pages show all series and have no filter bar: *Macro drivers & EV shift* (whole families) and *Launches & end-of-life* (follows SKU successions). |
+| **Shared filter bar** | Five multi-select filters, *Family → SKU → Region → Channel → Customer*. They cascade: each one only offers values that exist within the filters to its left. Selections persist when you change page, and every chart, figure and table on the page follows them. *Reset* clears all five. Three pages show all series and have no filter bar: *What the data hides* (patterns across the whole history), *Macro drivers & EV shift* (whole families) and *Launches & end-of-life* (follows SKU successions). |
 | **Readout strip** | The ruled row of headline figures under the filters (label, figure, one-line context). A context line that does not fit is cut with an ellipsis and shows its full text on hover. On narrow screens or at high zoom a four-figure strip becomes 2 × 2. |
-| **Section heading** | States the finding the section shows (for example *Macro lead times don't hold: only 13 of 56 pairs keep their lag*), computed for the current filter. The grey line under it, where there is one, adds what the heading cannot: how to read the chart or where the data comes from. |
+| **Section heading** | States the finding the section shows (for example *Indicator links don't hold: 17 of 56 reverse direction between the two periods*), computed for the current filter. The grey line under it, where there is one, adds what the heading cannot: how to read the chart or where the data comes from. |
 | **Method box** | A collapsed box labelled *Method* under a chart: formulas, multipliers and test scores behind it. Click to open. |
 | **Chart toolbar** | Appears top right of a chart on hover: zoom (drag a box), reset axes, download as PNG. Every chart keeps a line free for it, so it never covers the legend or the data. Double-click a chart to reset its zoom. |
 | **Legends** | Click a legend entry to hide or show that series; double-click to show only that series. |
@@ -40,12 +41,14 @@ These conventions hold on every page, so they are explained once here.
 
 | Element | Meaning |
 |---|---|
-| **Diagonal hatching over a date range** | The forecast window (Nov 2026 – May 2028), labelled *Forecast* or *Given for the forecast window*. Hatching is the drafting convention for a projection; it appears on every chart that reaches into the forecast. (On the lag chart of *Macro drivers*, hatching over leads 7–12 marks base effects instead; it is labelled there.) |
+| **Diagonal hatching over a date range** | The forecast window (Nov 2026 – May 2028), labelled *Forecast* or *Given for the forecast window*. Hatching is the drafting convention for a projection; it appears on every chart that reaches into the forecast. |
 | **Graphite line or bars** | History. Demand is *unconstrained*: requested units where a stockout was recorded, shipped units otherwise. Grey bars are history or counts of data. |
 | **Blue** | In charts, the forecast: P50 line or bars, and blue figures in the readout strip. Interface controls (selected buttons, links) use the same blue accent. |
 | **Light blue band / whiskers / bars** | Uncertainty or comparison around the forecast: P10–P90 band or whiskers, the buffer above P50, the non-final methods in the accuracy comparison. Aggregate P10–P90 come from backtest errors *of that aggregate*, not from summing row ranges (a sum of P90s is far too wide). |
 | **Thin red sliver under history** | Stockout shortfall: demand that shipments missed. Red lines are requested units in stockout months. |
-| **Amber** | Something to act on or that was wrong: planner exceptions, purchase orders already overdue, raw values that were corrected, outliers kept for review. |
+| **Amber** | Something to act on or that was wrong: planner exceptions, purchase orders already overdue, raw values that were corrected (the *as delivered* line on Data health), outliers kept for review, zero months nothing explains. |
+| **Calendar grid** | Year × month cells, darker = lower than a normal month for that group (a centred 13-month median); grey cells are history, blue cells the forecast, on one scale. Used on *What the data hides* and the *Demand explorer*. |
+| **"In the forecast." line** | A blue-ruled line under a discovery: what that pattern changed in the forecast. |
 | **Violet** | A what-if scenario (dashed or dotted line, dots). |
 | **Light grey vertical band** | On the Anomaly monitor: a month with no units recorded ("units missing", never drawn as zero). On *Stockouts*: a supply-constraint period from the events calendar. |
 | **Family colours** | Product families keep one fixed colour from a colour-blind-safe palette wherever colour identifies them (treemap, lifecycle). Ranked bar charts use one colour, because the axis already names each bar. |
@@ -55,6 +58,7 @@ These conventions hold on every page, so they are explained once here.
 | Page | Problem-statement view | Main judging criteria |
 |---|---|---|
 | [Executive overview](#executive-overview) | Required: Executive overview | Insights, presentation / business impact |
+| [What the data hides](#what-the-data-hides) | Additional | Problem understanding, insights, originality |
 | [Data health](#data-health) | Required: Data health | Data preparation |
 | [Demand explorer](#demand-explorer) | Required: Demand explorer | Problem understanding |
 | [Anomaly monitor](#anomaly-monitor) | Required: Anomaly monitor | Data preparation |
@@ -68,7 +72,8 @@ These conventions hold on every page, so they are explained once here.
 | [Planner exceptions](#planner-exceptions) | Optional: exception list for planners | Usability, business impact |
 | [Data download](#data-download) | Optional: data download | Usability |
 
-All five required views and all seven optional views are present.
+All five required views and all seven optional views are present, plus two additional pages (*What the data
+hides*, *How the forecast works*).
 
 ---
 
@@ -76,8 +81,8 @@ All five required views and all seven optional views are present.
 
 ![Executive overview](img/executive.png)
 
-**Answers:** how much will customers order over the next 19 months, how sure is it, and what should a
-manager know?
+**Answers:** how much will customers order over the next 19 months, how sure is it, what was found in the
+data and what does it mean?
 
 **Readout strip**
 
@@ -94,31 +99,76 @@ blue P50 forecast in the hatched window, light blue P10–P90 band, and the red 
 *3Y / 5Y / All* (top left of the chart) set the time range. Hover shows each month's values. The note
 below defines history (requested demand) and revenue.
 
-**Key findings.** Up to six numbered notes, recomputed for the current filter. Each note is one bold
-claim and one clause; a note that does not apply to the selection is left out rather than shown as
-zero:
+**What the data hides** and **What it means for the next 19 months.** Two blocks of numbered notes,
+recomputed for the current filter. Each note is one bold claim and one clause; a note that does not apply
+to the selection is left out rather than shown as zero.
 
-1. forecast error avoided against repeating last year, in units a year (error is not priced: it is
-   not lost revenue);
-2. the January order swing around the first price increase in the window, against a year with no
-   increase, with the December pre-buy;
-3. the change in EV-part and ICE-part demand against the last 12 months;
-4. the largest customer event in the window (e.g. the Orion North American retooling) and the units it
-   removes;
-5. units asked for but never shipped in history;
-6. the number of series on the planner review list and the units at stake.
+- What the data hides: the share of series that order in lumps (every 2nd month, quarterly, 2 of 3
+  months); the deepest recurring shutdown month and the holidays that move every year; units asked for
+  but never shipped.
+- What it means: forecast error avoided against repeating last year, in units a year (error is not
+  priced: it is not lost revenue); the change in EV-part and ICE-part demand; the largest customer event
+  in the window (e.g. the Orion North American retooling) and the units it removes; the series on the
+  planner review list and the units at stake.
 
 Each row is one link to the page with the evidence: click anywhere on it, or Tab to it and press Enter.
 Hover tints the row, turns the figure blue and moves the arrow; filters are kept.
 
-**Where the forecast volume is.** Four ranked bar charts, two per row: product family and region, then
-channel and powertrain. The bar is the share of forecast units; the black figure is that share and the
-grey figure the change in average monthly demand against the last 12 months (`new` = no history). Hover
-gives the monthly units before and after.
+**Where the forecast volume is** (heading: the biggest mover against the last 12 months). Four small
+panels (family, region, channel, powertrain). In each, a blue bar per category is its average monthly
+forecast in the window and a black tick its average month over the last 12 months; the label is the change.
+Each panel has its own scale. Hover gives the share of forecast units and the units before and after.
 
 Source: `forecast_detailed`, `panel` + `train_clean` (history), `backtest_rows`, `model_card`,
 `stockouts_clean`, `events`; findings in `celeris/analysis/findings.py`.
-Demo: set *Family = Electrical Assemblies* and watch the findings and the mix change.
+Demo: set *Family = Electrical Assemblies* and watch the notes and the mix change.
+
+## What the data hides
+
+*No filters (patterns across the whole history).*
+
+![What the data hides](img/discoveries.png)
+
+**Answers:** what was hidden in the sales history, how do we know, and what did it change in the forecast?
+
+**Contents.** The seven claims, grouped in three parts (what the orders hide, what moves the level, what
+is left); each is a link to its section. Every section has a heading that states the claim with its
+number, a line saying how it was measured, one chart with the evidence, and an *In the forecast.* line.
+
+1. **Orders are not demand.** Left: one real quarterly buyer, its orders (bars) and the monthly demand
+   behind them (step line). Right: every order of the last four years, sized against the series' own
+   average month and grouped by months since the previous order (1, 2 or 3); the dotted lines mark
+   1, 2 and 3 months' worth. The medians land on them: an order carries the demand since the last one.
+   In the forecast: the method and its error against repeating last year and smoothing methods.
+2. **Every region has its own shutdown calendar.** One calendar grid per region (years × months), history
+   in grey and the forecast in blue. Europe's August and North America's July are dark every year; Asia
+   Pacific's dip follows Lunar New Year between January and February; Middle East & Africa follows
+   Ramadan, which moves earlier each year; Latin America slows every December. Hover a cell for its value
+   and the calendar event. In the forecast: where the moving holidays fall in the window.
+3. **Stockouts hid demand.** Requested against shipped units in recorded stockout months, with the
+   supply-constraint periods, and the count of further months that look like unrecorded stockouts. In the
+   forecast: the units learned from requests rather than shipments.
+4. **Customers pre-bought only once.** December and January demand of monthly buyers against their
+   October–November level, per winter, labelled with the January price increase; the forecast winters in
+   blue. Only the winter before the 9 % increase of 2023 swings; 2–5 % increases left no visible swing.
+   In the forecast: what the model expects for the next January.
+5. **EV parts grow with EV adoption.** Left: EV and ICE parts' demand relative to Universal parts (each
+   series against its own average), history solid and forecast dashed. Right: the EV adoption index,
+   given through the window, which levels off. In the forecast: the EV and ICE change and the rejected
+   per-SKU trend lines.
+6. **Economic indicators do not lead demand reliably.** The pair whose link reverses most clearly (e.g.
+   Brake & Safety demand and PMI), as scaled 12-month changes, with each period's correlation. The
+   heading and line give how many of the 56 family × indicator pairs reverse or keep their lead. In the
+   forecast: why indicators drive what-if ranges, not the point forecast.
+7. **What remains is noise.** Each dot is one month of a monthly buyer against its usual level (across)
+   and the next month against its own (up): a round cloud, correlation near zero. *Method* says how the
+   usual level is measured so that the test is unbiased. In the forecast: the noise floor and the
+   backtest error.
+
+Source: `panel`, `latent_demand`, `forecast_detailed`, `events`, `stockouts_clean`, `anomaly_register`,
+`macro_clean`, `family_index`, `leadlag`, `leadlag_stability`, `backtest_metrics`, `model_card`; evidence
+computed in `celeris/analysis/discoveries.py`.
+Demo: read the contents block top to bottom, then hover Asia Pacific's dark cells in the calendar grid.
 
 ## Data health
 
@@ -132,10 +182,11 @@ need several); issue types found and the files they were found in. The note belo
 history used for forecasting has slightly fewer rows than the clean file: rows whose units could not be
 recovered stay missing (never zero), and stockout months without a sales row are added.
 
-**Issue table** (heading: the two largest kinds of fix and their share). One row per issue: kind
-(dates, duplicates, labels and keys, missing values, units, prices and revenue, macro indicators), the
-issue, the file, rows affected (grey bar and count) and the action taken. Machine-readable version:
-`reports/data_quality.json`.
+**One series as delivered and after cleaning** (heading: how many rows had wrong or missing units). Pick a
+series with fixed units (the one with the most kinds of fix is first). Amber: the units as the extract
+delivered them (a break where they were blank); graphite: after cleaning; circles mark the fixed months,
+and hover gives the recorded value and the fix. Units were checked against revenue ÷ list price: a
+power-of-ten slip, a sign error or a blank that revenue can fill is fixed; a value that reconciles is kept.
 
 **Distinct values, raw and clean** (heading: total distinct labels before and after). For each key field
 (sales channel, region, customer, SKU, date) a dumbbell from the number of distinct values in the raw
@@ -143,20 +194,23 @@ extract (amber dot) to the number after cleaning (graphite dot), on a log scale.
 spelling, format or typo variant of a real one. The notes beside it count reloaded rows, rows with no
 units and rows with no region, and say what was done with each.
 
-**Raw vs clean** (heading: how many rows had wrong or missing units). One row per kind of data error,
-largest first: how many rows had it (bar), and one real record showing the raw value as delivered next to
-the clean value. Every row is a visible change; examples are records loaded once (so the raw row is
-unambiguous) and, where possible, records where no other fix touched the same field. Quotes mark stray
-spaces. The record ID is in the last column.
+**Raw vs clean** (heading: the number of kinds of error). One row per kind of data error, largest first:
+how many rows had it (bar), and one real record showing the raw value as delivered next to the clean
+value. Examples are records loaded once (so the raw row is unambiguous) and, where possible, records where
+no other fix touched the same field. Quotes mark stray spaces. The record ID is in the last column.
 
-**Macro indicators.** Pick an indicator: the clean monthly series (graphite line) and every raw value
-that was corrected (amber circles; hover shows raw → clean), for example growth rates stored as
-fractions and a PMI value off by ×10. The hatched band marks the months given for the forecast window.
-The note counts the corrections and says that indicators feed scenarios, not the point forecast.
+**All issue types by file** (collapsed). The full list from `reports/data_quality.json`: kind (dates,
+duplicates, labels and keys, missing values, units, prices and revenue, macro indicators), issue, file,
+rows affected and the action taken.
+
+A closing note counts the corrected macro-indicator values (growth rates stored as fractions, a PMI value
+off by ×10, a duplicated month, gaps) and what was done; indicators feed the what-if scenarios only.
 
 Source: `dq_report`, `train_raw` (raw extract), `train_clean` (per-row `dq_flags`; descriptions in
-`celeris/data/clean.py`, examples in `celeris/analysis/cleaning_examples.py`), `anomaly_register`, `macro_raw`, `macro_clean`.
-Demo: read *Raw vs clean* top to bottom: the 2062 year, the ×10 units and the negative units are the stories.
+`celeris/data/clean.py`; examples and the as-delivered series in `celeris/analysis/cleaning_examples.py`),
+`anomaly_register`.
+Demo: hover the circles on the first series, then read *Raw vs clean*: the 2062 year, the ×10 units and the
+negative units are the stories.
 
 ## Demand explorer
 
@@ -174,31 +228,26 @@ family colours); inside each, tiles by the breakdown chosen above the chart: *Re
 shows only the family blocks (about 600 SKU tiles would be unreadable): click a family to open it, and
 click the bar at the top to go back. Hover gives units and share of the total.
 
-**Monthly demand.** The selection's monthly history (graphite) with the red stockout sliver and
-*3Y / 5Y / All*. With a single SKU selected, its launch and end-of-life dates are marked with dotted
-lines.
+**One SKU's lifecycle.** With a single SKU selected: its monthly demand with the launch and end-of-life
+dates as dotted lines and its lifecycle status. Otherwise a one-line note (the selection's monthly total is
+on the Executive overview).
 
-**Seasonality.** Demand by calendar month relative to an average month (2022 onwards, after the
-2020–21 swing): graphite bars above average, grey below. The note names what shapes it: ordering
-cycles, plant shutdowns (EU August, NA July, Lunar New Year, Ramadan) and pre-buying before January
-price increases.
+**Seasonality.** The selection's calendar grid (years × months, darker = below a normal month), and beside
+it the lowest month of the last four years. Select a region to see its shutdown month.
 
-**Zero-order months.** Heatmap of the share of series that ordered nothing, by year (rows) and month
-(columns); darker grey = more zeros. Off-cycle months of every-second-month and quarterly buyers are
-true zeros; a missing row is not a zero.
+**Zero-order months, by cause** (heading: the share explained). Zero months per year, stacked by cause:
+a month outside the customer's ordering cycle, a plant-shutdown month, after a lost account's last order,
+or none of these (amber). A missing row is not a zero and is not counted.
 
-**Ordering pattern and lifecycle** (heading: share of series that do not order every month).
+**Ordering cycle** (heading: share of series that do not order every month). Series by current cycle
+(monthly, every second month, quarterly, 2 of every 3 months), with a six-month pattern of each beside it.
+Table, one row per series: SKU, region, customer, channel, powertrain, ordering cycle, demand class
+(Syntetos–Boylan, last 36 months; the header explains it on hover), ADI (average months between
+orders), CV² (variability of order sizes), launch, end of life, status and the SKU it replaces.
 
-- *Ordering cycle*: how many series order monthly, every second month, quarterly or 2 of every 3
-  months, detected per series.
-- *Intermittency class*: Syntetos–Boylan class from the last 36 months (smooth, intermittent, erratic,
-  lumpy, or insufficient history).
-- Table, one row per series: SKU, region, customer, channel, powertrain, ordering cycle, class, ADI
-  (average months between orders), CV² (variability of order sizes), launch, end of life, status and
-  the SKU it replaces.
-
-Source: `panel`, `train_clean`, `intermittency`, `sku_master`.
-Demo: switch the treemap to *Customer* to show concentration.
+Source: `panel`, `train_clean`, `latent_demand`, `anomaly_register`, `intermittency`, `sku_master`;
+calendar and zero-month causes in `celeris/analysis/discoveries.py`.
+Demo: set *Region = Europe* and watch August darken; switch the treemap to *Customer* for concentration.
 
 ## Anomaly monitor
 
@@ -211,8 +260,9 @@ the context line also gives the number of rows), real events (stockouts, cycle c
 events: modelled, not removed), outliers (kept: unusual but no evidence of error), master-data conflicts
 (the SKU master contradicts the transactions).
 
-**Flagged points on a series.** Pick a series; the most eventful one is preselected and each option
-shows its number of events. The chart shows:
+**Flagged points on a series.** Pick a series; the first one offered shows the most kinds of flag (fixed
+unit errors, a stockout, a cycle change, a lost account), and each option shows its number of events. The
+chart shows:
 
 - shipped units (graphite line);
 - requested units in stockout months (red dotted line);
@@ -221,21 +271,22 @@ shows its number of events. The chart shows:
 - one marker per flagged point: red ✕ data error (fixed), green ● real event (modelled), amber ◆
   outlier (kept), violet ■ master-data conflict.
 
-Hover a marker for its type, reason and action; click a legend entry to hide a category. Amber-ruled
-notes under the chart state the series' ordering-cycle changes, customer switches, holiday shutdowns or
-lost account.
+Hover a marker for its type, reason and action (unit fixes also give the value as recorded); click a legend
+entry to hide a category. Amber-ruled notes under the chart state the series' ordering-cycle changes,
+customer switches, holiday shutdowns or lost account.
 
-**What was flagged** (heading: share of entries that are data errors). Entries per type for the five
-largest types of each category (the rest folded into *other … (n types)*), coloured by category, on a
-log scale (label variants run to thousands, master-data conflicts to a handful).
+**How each kind was told apart** (heading: how many real or unusual points were kept). One row per kind
+of entry: category, number of entries, how it was recognised (the rule behind the flag) and what was done.
+Data errors are one row; Data health shows each kind with a real record.
 
 **Anomaly register.** *This series* or *Whole register*, and an optional type filter. One row per entry:
 id, category, type, month (or from/to), SKU, region, customer, observed and expected values, reason,
 action, source file. Columns with no values for the rows shown are hidden. Up to 5,000 rows are shown;
 the full file is `outputs/anomalies/anomaly_register.csv` (also on *Data download*).
 
-Source: `anomaly_register` (built in `celeris/analysis/anomalies.py`), `panel`.
-Demo: hover a dotted stockout segment, then a customer-switch marker.
+Source: `anomaly_register` (built in `celeris/analysis/anomalies.py`, which also holds the rules table),
+`panel`, `train_raw`.
+Demo: hover the dotted stockout segment, then the lost-account months at the end.
 
 ## Stockouts & lost sales
 
@@ -252,16 +303,18 @@ over stockout months only: requested (red line), shipped (graphite line), and th
 them. Supply-constraint periods from the events calendar are grey bands with their label at the bottom
 (the 2021–22 semiconductor allocation for Electrical Assemblies dominates).
 
-**Shortfall by cause.** Lost (red) and back-ordered (light blue) units per recorded reason; hover gives
-the number of months. **Lost units by family.** Ranked grey bars.
+**Shortfall by recorded cause.** Units never shipped (red) and shipped a month late (light blue) per
+recorded reason; hover gives the number of months. The line beside it names the main cause and family,
+and the share of the shortfall that was shipped late.
 
-**Recorded stockout months** (largest shortfall first). Month, SKU, region, family, requested, carried
-in, shipped, back-ordered, lost, fill rate (grey bar; blank when nothing was requested), days out of
-stock and the recorded reason. The note counts records in off-cycle months, which have no fill rate.
+**All recorded stockout months** (collapsed). Month, SKU, region, family, requested, carried in,
+shipped, back-ordered, lost, fill rate (grey bar; blank when nothing was requested), days out of stock and
+the recorded reason. The note counts records in months the customer does not order in, which have no fill
+rate.
 
-**Suspected but not recorded** (heading: how many). Months with a shortfall followed by a catch-up the
-next month during a supply constraint that the stockout file does not list (it is known to be
-incomplete): month, SKU, region, customer, shipped and the usual level.
+**The stockout file is incomplete** (heading: how many more months look like stockouts). The detection
+rule (a shortfall below 0.6× the usual level and a catch-up above 1.3× the next month, inside a supply
+constraint) and, collapsed, the list: month, SKU, region, customer, shipped and the usual level.
 
 Why it matters: the forecast is trained on requested units, so it predicts what customers will ask for,
 not what was shipped. Source: `stockouts_clean`, `anomaly_register`, `events`.
@@ -273,38 +326,33 @@ not what was shipped. Source: `stockouts_clean`, `anomaly_register`, `events`.
 ![Macro drivers & EV shift](img/drivers.png)
 
 **Answers:** which economic indicator leads which product family, does that hold over time, and how
-fast is demand moving to EV parts?
+does demand follow EV adoption?
 
-**Readout strip.** Correlation of EV-part demand (relative to Universal parts) with the EV adoption
-index, and the same for ICE parts; how many of the 56 family × indicator pairs keep the same best lead
-in 2019–22 and 2023–26; how many reverse direction; the most that any indicator explains of
-month-to-month demand changes (r², since 2022).
+**Readout strip.** How many of the 56 family × indicator pairs reverse direction between 2019–2022 and
+2023–2026; how many keep the same best lead (chance alone would give about 1 in 7); the most that any
+indicator explains of month-to-month demand changes (r², since 2022); the fitted effect of one EV-index
+point on EV parts (and ICE parts) that the forecast uses.
 
-**Lead/lag map.** Heatmap, families (rows) × indicators (columns). Each cell is the strongest
-correlation between the change in the family's demand and the earlier change in the indicator, at a
-lead of 0–6 months: blue positive, red negative, darker = stronger; the small figure is the lead in
-months. Leads beyond 6 are left out, because on 12-month changes they mostly mirror last year's change
-(the 2020 collapse echoing in 2021). The toggle above switches between year-over-year changes
-(2019–2026) and month-over-month changes (2022–2026).
+**Lead/lag map, two periods.** Two heatmaps side by side on one colour scale, families (rows) ×
+indicators (columns), for 2019–2022 and 2023–2026. Each cell is the strongest correlation between the
+12-month change in the family's demand and the earlier change in the indicator, at a lead of 0–6
+months (blue positive, red negative, darker = stronger; the small figure is the lead). A reliable
+leading indicator would keep its colour and lead from left to right; many cells change colour. *Method*
+gives the measures, why leads near 12 months are left out (they mirror last year's change), and the
+backtest result that keeps indicators out of the point forecast.
 
-**Correlation by lag.** Pick a family and an indicator (pickers on the left). Bars are the correlation
-at each lead of 0–12 months: graphite where it is outside the grey band, which is what pure noise would
-produce (±2/√n), light grey inside it. Leads 7–12 are hatched (*base effect*) and are not used anywhere.
+**See one pair over time.** Pick a family and an indicator: both 12-month changes, scaled to the same
+spread so they share one axis, with the indicator shifted by its best lead; the two periods are shaded
+and labelled with their correlation. The link beside the pickers opens an indicator shock on *What-if
+scenarios*, reported as a range.
 
-**Macro lead times don't hold** (heading gives the count). Scatter, one dot per family × indicator pair:
-its best lead in 2019–22 (x) against 2023–26 (y), slightly jittered so overlapping pairs stay visible.
-A stable link would sit on the dotted diagonal; few do, little more than the 1 in 7 expected by chance.
-Hollow dots also reverse direction. Hover names the pair with both leads and correlations. The link
-beside the chart opens a PMI shock as a range on *What-if scenarios*.
+**EV parts move with the EV adoption index.** Monthly demand of EV parts (green) and ICE parts (orange)
+relative to Universal parts, against the EV adoption index of the same month (log scale, 1× = same as
+Universal). The text beside it gives the per-point effects the forecast uses; how this plays out over time
+and in the window is on *What the data hides*.
 
-**EV parts grow in step with EV adoption.** Left: monthly demand of EV parts (green) and ICE parts
-(orange) relative to Universal parts, against the EV adoption index (log scale, 1× = same as Universal).
-Right: the EV adoption index over time, given through May 2028 (hatched in the forecast window). The
-index levels off, so EV growth slows instead of compounding; the fitted effect per index point and the
-rejected per-SKU trend lines are under *Method*.
-
-Source: `leadlag`, `leadlag_mom`, `leadlag_stability`, `ev_index`, `macro_clean`, `model_card`
-(computed in `celeris/analysis/insights.py`).
+Source: `leadlag`, `leadlag_mom`, `leadlag_stability`, `family_index`, `ev_index`, `macro_clean`,
+`model_card` (computed in `celeris/analysis/insights.py` and `discoveries.py`).
 
 ## How the forecast works
 
@@ -362,7 +410,8 @@ against requested demand. The WAPE and bias formulas are under *Method*.
 
 **Error by method.** WAPE of the final blend (blue), its two members and the benchmarks (seasonal naive,
 12-month mean, Croston, SBA, TSB) in light blue; hover adds the bias. Beside it, one line each on why
-flat methods lose, why the blend, and where the noise floor is.
+flat methods lose, why the blend, and the noise floor: how far a typical month is from its usual level, and
+the error of a forecast that knew that level with hindsight (the same measure as on *What the data hides*).
 
 **Where the error is.** The toggle chooses the model for all charts in this section and the replay
 (final, structural, LightGBM, seasonal naive).
@@ -371,10 +420,12 @@ flat methods lose, why the blend, and where the noise floor is.
   under-forecast, right = over-forecast). The note under the region chart explains Middle East &
   Africa: the region opened in 2022 and was still ramping up at the early origins.
 - *WAPE by months ahead* (blue) and *Bias by months ahead* (graphite, zero line): error barely grows with
-  the horizon; winter months carry the pre-buy swing (note below).
+  the horizon. The note names the largest single monthly miss and, when it is one, the pre-buy that
+  caused it (December 2022, ahead of the 9 % increase, which no earlier year showed).
 
 **Backtest replay** (heading: at how many origins the selected model beats repeating last year).
-*Play* steps through the origins; the slider picks one. Each frame shows actual
+The chart opens on the most recent origin; *Play* steps through all of them from the first, and the
+slider picks one. Each frame shows actual
 demand (graphite), the forecast made at that origin (blue) and seasonal naive (grey dotted), with that
 origin's WAPE for both in the title.
 
@@ -440,8 +491,9 @@ The toggle at the top chooses the scenario type.
 - *Impact by family*: per family, the change under each estimate (filled dot 2023–26, open dot
   2019–22) joined by a bar.
 - Why a range: each family's sensitivity is estimated separately on 2019–22 and 2023–26, and the
-  halves disagree (the first is dominated by the 2020–21 swing). A link with the wrong economic sign
-  (e.g. demand rising as PMI falls) counts as no effect; the note under the chart names those families.
+  halves disagree (the first is dominated by the 2020–21 swing). A link too weak to count (|r| below
+  0.3) or with the wrong economic sign (e.g. demand rising as PMI falls) counts as no effect; the note under
+  the chart names those families for each period.
   Sensitivities and rules are under *Method*.
 
 **EV adoption.** *Change in index points* (default −5) and *From*. Uses the forecast model's own
@@ -450,9 +502,10 @@ Readout: base, scenario and difference; the chart shows one violet dashed scenar
 family* is a signed bar per family.
 
 **Price increase.** A slider for the 1-January increase in the first January of the window (default:
-the announced increase, e.g. 4.5 % for 2027). Uses the pre-buying effects the model learned from the
-2019–2026 increases: orders up in November–December, down in January–February, in proportion to the
-size; the per-point effects are under *Method*.
+the announced increase, e.g. 4.5 % for 2027). Uses the forecast model's own rule: only the 9 % increase
+of 2023 moved orders, so pre-buying applies only from the model's threshold up (orders up in
+November–December, down in January–February, scaled by the size) and a smaller increase changes nothing.
+The note says where the history cannot tell; the per-point effects are under *Method*.
 
 Source: `elasticities` (per period), `model_card`, `macro_clean`, `forecast_detailed`; logic in
 `celeris/planning/scenarios.py`.
@@ -468,7 +521,9 @@ months, judged on past forecast errors) and *Supplier lead time* (0–6 months, 
 
 **Readout strip.** Planned units to the chosen level (blue); the buffer above expected demand, in units
 and as % of P50; the plan's value at selling price (list prices with the announced increases); SKUs
-planned (regions and customers pooled).
+planned (regions and customers pooled). The note under it explains why the plan totals more than the
+P90 of total demand on the Executive overview: each SKU is covered on its own, while in a total the SKUs that
+run high offset those that run low.
 
 **Purchase releases by month.** Stacked bars per release month (delivery month minus lead time):
 expected demand (P50, blue) and the buffer to the chosen level (light blue). Releases that fall before

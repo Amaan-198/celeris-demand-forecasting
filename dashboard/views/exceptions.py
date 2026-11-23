@@ -42,7 +42,7 @@ out = view.reset_index()[
 out["at_stake"] = out["at_stake"].round().astype(int)
 csv = out.copy()  # the download keeps plain numbers
 # launches have no recent demand: show a dash, not "None" (st.dataframe prints a missing number as None)
-out["change"] = ui.num_text(out["change"] * 100, "{:+.0f}%")
+out["change"] = ui.num_text(out["change"] * 100, "{:+.1f}%")  # one decimal: -29.6% is not a 30% move
 out["run_rate"] = ui.num_text(out["run_rate"], "{:,.1f}")
 ui.table(
     out.drop(columns="channel"),  # channel stays in the CSV; the table must fit the page width

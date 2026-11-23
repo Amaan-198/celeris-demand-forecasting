@@ -6,6 +6,7 @@ import charts as CH
 import data as D
 import theme as T
 import ui
+from celeris.evaluation.intervals import aggregate_ratio
 from celeris.planning import procurement as PR
 
 
@@ -48,6 +49,14 @@ ui.kpis(
         ("SKUs planned", f"{s.loc[s['plan'] > 0, 'SKU_ID'].nunique():,}", "regions and customers pooled"),
     ]
 )
+r_total = aggregate_ratio(D.apply(D.backtest()[0]), level)
+if r_total is not None:
+    ui.note(
+        f"The plan covers each SKU's monthly demand to P{int(level * 100)}, so it adds up to more than the "
+        f"P{int(level * 100)} of total demand ({CH.fmt(f['P50'].sum() * r_total)} units, the range on the Executive "
+        "overview): in a total, SKUs that run high offset those that run low, but stock has to cover each SKU on "
+        "its own."
+    )
 
 m = s.groupby("release")[["P50", "buffer"]].sum().reset_index()
 late = (m["release"] < w.start).to_numpy()

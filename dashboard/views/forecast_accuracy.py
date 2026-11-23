@@ -9,6 +9,7 @@ import theme as T
 import ui
 from celeris.evaluation.backtest import bias, wape
 from celeris.evaluation.intervals import aggregate_band
+from celeris.features.drivers import PRICE_INCREASE
 
 h = D.apply(D.history())
 f = D.apply(D.forecast())
@@ -105,6 +106,7 @@ with c1:
     )
     ui.chart(fig)
 wt = D.model_card().get("model_info", {}).get("weights", {"structural": 0.7, "lgbm": 0.3})
+noise = D.discoveries()["noise_stats"]  # same measure as on What the data hides
 with c2:
     st.markdown(
         f"""
@@ -113,7 +115,8 @@ with c2:
 puts it in the order month.<br><br>
 <b>The blend</b> ({wt["structural"]:.0%} structural, {wt["lgbm"]:.0%} LightGBM) beats both: business rules
 plus patterns learned across all series.<br><br>
-<b>The floor</b> is near 25%: a single series moves about ±33% month to month at random.
+<b>The floor:</b> a typical month is {noise["median_abs_pct"]:.0%} off its usual level at random, so even a
+forecast that knew each monthly buyer's usual level with hindsight would miss by {noise["level_wape"]:.0%}.
 </div>""",
         unsafe_allow_html=True,
     )
@@ -243,10 +246,24 @@ for col, y, title, color, fmt_ in [
     )
     with col:
         ui.chart(fig)
+# the single largest monthly miss (selection total per origin x month), to explain the dips in the bias line
+mm = bt.groupby(["origin", "Date"])[["truth", model_col]].sum()
+mm = mm[mm["truth"] > 0]
+worst_note = ""
+if len(mm):
+    o, d = ((mm[model_col] - mm["truth"]) / mm["truth"]).idxmin()
+    miss = (mm.at[(o, d), model_col] - mm.at[(o, d), "truth"]) / mm.at[(o, d), "truth"]
+    jan_year = int(d[:4]) + (d[5:] in ("11", "12"))
+    pct = PRICE_INCREASE.get(jan_year, 0.0)
+    big = pct >= D.model_card().get("prebuy_min_pct", 0.0) > 0 and d[5:] in ("11", "12", "01", "02")
+    worst_note = f" The largest single miss is {pd.Period(d, 'M'):%b %Y} ({miss:+.0%}, forecast made {o})" + (
+        f": customers pre-bought ahead of the {pct:g}% increase of January {jan_year}, which no earlier year showed."
+        if big
+        else "."
+    )
 ui.note(
     "Error barely grows with the horizon: demand is a stable level plus noise, so a well-estimated level "
-    "is about as good 19 months out as next month. Months 2–4 and 13–16 are winters, where pre-buying "
-    "before January price increases adds error."
+    "is about as good 19 months out as next month." + worst_note
 )
 
 # ---------------------------------------------------------------- replay (animated)
@@ -260,7 +277,8 @@ ui.section(
         f"all {len(per_origin)} origins"
         if per_origin.all()
         else f"{int(per_origin.sum())} of {len(per_origin)} origins"
-    )
+    ),
+    "Opens on the most recent origin; Play steps through all of them from the first, the slider picks one.",
 )
 a = bt.groupby(["origin", "Date"])[["truth", model_col, "pred_seasonal_naive"]].sum().reset_index()
 a["x"] = a.groupby("origin").cumcount() + 1
@@ -312,12 +330,13 @@ def label(o):
     )
 
 
+first = origins[-1]  # opens on the most recent origin: the situation closest to the real forecast
 fig = go.Figure(
-    data=traces(origins[0]),
+    data=traces(first),
     frames=[go.Frame(data=traces(o), name=o, layout=go.Layout(title_text=label(o))) for o in origins],
 )
 fig.update_layout(
-    title=label(origins[0]),
+    title=label(first),
     height=400,
     yaxis=dict(range=[ymin, ymax]),
     xaxis=dict(title="months after the origin", range=[0.5, 19.5], dtick=1, showspikes=False),
@@ -342,7 +361,7 @@ fig.update_layout(
                         None,
                         dict(
                             frame=dict(duration=1600, redraw=True),
-                            fromcurrent=True,
+                            fromcurrent=False,  # Play runs through every origin from the first
                             transition=dict(duration=650, easing="cubic-in-out"),
                         ),
                     ],
@@ -357,7 +376,7 @@ fig.update_layout(
     ],
     sliders=[
         dict(
-            active=0,
+            active=len(origins) - 1,
             x=0.2,
             len=0.8,
             y=-0.2,

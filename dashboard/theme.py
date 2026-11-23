@@ -181,12 +181,12 @@ div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p
 /* key findings as a drawing's notes block: numbered, ruled rows */
 /* rows bleed 8px past the text on both sides (hover tint); the rule is drawn inset so it lines up
    with the page's other hairlines */
-.st-key-notes [class*="st-key-note-"] { width: calc(100%% + 16px); max-width: none; flex: 0 0 auto; }
+[class*="st-key-notes-"] [class*="st-key-note-"] { width: calc(100%% + 16px); max-width: none; flex: 0 0 auto; }
 [class*="st-key-note-"] { padding: 11px 8px 10px 8px; margin-left: -8px;
                           position: relative; cursor: pointer; transition: background-color 150ms ease; }
 [class*="st-key-note-"]::before { content: ""; position: absolute; top: 0; left: 8px; right: 8px;
                                   border-top: 1px solid %(rule)s; }
-.st-key-notes { border-bottom: 1px solid %(rule)s; gap: 0; }
+[class*="st-key-notes-"] { border-bottom: 1px solid %(rule)s; gap: 0; }
 /* the whole row is one link: the page link's ::after stretches over the row (only the row is
    positioned), so the anchor stays the single focusable element and Enter / client-side
    navigation (filters persist) work as for any page link */
@@ -218,6 +218,26 @@ div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p
 [class*="st-key-note-"] [data-testid="stPageLink"] a span { overflow: visible; }  /* room for the arrow nudge */
 [class*="st-key-note-"] [data-testid="stPageLink"] p { font-size: 0.84rem; color: %(blue)s; margin: 0;
                                                        line-height: var(--nl); }
+/* What the data hides: contents block (numbered claims grouped in parts) and "In the forecast" lines */
+.toc { border-top: 2px solid %(ink)s; border-bottom: 1px solid %(rule)s; margin: 0.2rem 0 0.6rem 0;
+       padding-bottom: 6px; }
+.toc .part { font-size: 0.8rem; color: %(ink2)s; margin: 12px 0 2px 0; }
+.toc a { display: flex; gap: 12px; padding: 5px 8px; margin: 0 -8px; border-radius: 3px; color: %(ink)s;
+         text-decoration: none; font-size: 0.95rem; line-height: 1.45; transition: background-color 150ms ease; }
+.toc a .n { font-family: %(cond)s; font-weight: 600; color: %(muted)s; min-width: 1rem; }
+.toc a:hover { background: color-mix(in srgb, %(rule)s 35%%, %(paper)s); color: %(blue)s; }
+.toc a:focus-visible { outline: 2px solid %(blue)s; outline-offset: -2px; }
+.anchor { scroll-margin-top: 4.5rem; }
+.effect { border-left: 3px solid %(blue)s; padding: 3px 0 3px 12px; margin: 0.4rem 0 0.6rem 0; max-width: 52rem;
+          color: %(ink)s; font-size: 0.9rem; line-height: 1.55; }
+.effect b { color: %(blue)s; font-weight: 600; }
+/* static text tables that wrap (ui.text_table) */
+.ttable, .ttable th, .ttable td { border: none !important; }
+.ttable { width: 100%%; border-collapse: collapse; font-size: 0.86rem; color: %(ink)s; margin: 0.2rem 0 0.4rem 0; }
+.ttable th { font-weight: 400; color: %(ink2)s; font-size: 0.8rem; padding: 6px 10px 6px 0;
+             border-bottom: 1px solid %(ink)s !important; vertical-align: bottom; background: transparent; }
+.ttable td { padding: 7px 10px 7px 0; border-bottom: 1px solid %(rule)s !important; vertical-align: top;
+             line-height: 1.45; font-variant-numeric: tabular-nums; }
 .attn { border-left: 3px solid %(amber)s; padding: 2px 0 2px 10px; color: %(ink)s; font-size: 0.88rem; }
 </style>
 """ % dict(

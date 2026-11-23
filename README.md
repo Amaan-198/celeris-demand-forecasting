@@ -8,30 +8,44 @@ built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, 
 | | |
 |---|---|
 | **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
-| **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2 %**, bias −4 % · seasonal naive 38.3 % · 12-month mean 50.8 % · Croston/SBA/TSB ≈ 51 % |
-| **Business impact** | about 182k fewer units of forecast error a year than repeating last year's orders; lost accounts, launches, end-of-life and customer events handled explicitly; 242 series flagged for a planner |
+| **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2 %**, bias −3.8 % · seasonal naive 38.3 % · 12-month mean 50.8 % · Croston/SBA/TSB ≈ 51 % |
+| **Business impact** | about 181k fewer units of forecast error a year than repeating last year's orders; lost accounts, launches, end-of-life and customer events handled explicitly; 242 series flagged for a planner |
 | **Ranges** | P10/P50/P90 per row: 86 % of actuals inside P10–P90 on a held-out origin (nominal 80 %, so slightly conservative) |
-| **Dashboard** | Streamlit, 13 pages: 5 required views, all 7 optional views, and a page that walks one series through the method |
+| **Dashboard** | Streamlit, 14 pages: 5 required views, all 7 optional views, a page with the seven patterns found in the data and their evidence, and a page that walks one series through the method |
 
 The competition data is not in the repository: put the six CSV files in `data/raw/` (see Quick start).
 
 ### Key findings
 
-1. **Orders are not demand.** A quarter of the series order every 2nd month, quarterly or 2 months in 3, so
-   one order covers several months of demand. Forecasting the monthly demand behind the orders and
-   re-collecting it into order months is the core of the method: error falls from 38 % (repeat last year)
-   to 27 %.
-2. **Pre-buying around price increases:** against a year with no increase, the 4.5 % increase on 1 January
-   2027 pulls orders into December (+9 %) out of January (−18 %). Each percentage point moves about 4 % of
-   January orders; plan supply for the swing, not the average.
-3. **EV parts +15 %, ICE parts −6 %** in monthly demand over the forecast window against the last 12 months;
-   EV growth slows because the EV adoption index levels off.
-4. **Orion's North American retooling (Jul–Aug 2027)** removes about 82 % of the affected series' demand
-   (about 5.6k units across 62 series).
-5. **82k units were asked for but never shipped** (34 % of requests in stockout months, mostly the 2021–22
-   semiconductor allocation). The forecast learns from requests, not shipments.
-6. **Macro indicators do not lead demand reliably:** the best lead time is the same in 2019–22 and 2023–26
-   for only 13 of 56 family × indicator pairs, so indicators drive what-if ranges, not the point forecast.
+Each one has a chart with the evidence on the dashboard page *What the data hides*.
+
+1. **Orders are not demand.** A quarter of the series order every 2nd month, quarterly or 2 months in 3, at
+   fixed points in the calendar, and an order carries the demand of every month since the previous one:
+   orders placed 1, 2 and 3 months after the last are a median 1.0, 1.8 and 2.9 months' worth. Forecasting
+   the monthly demand behind the orders and re-collecting it into order months is the core of the method:
+   error falls from 38 % (repeat last year) and 51 % (smoothing methods) to 27 %.
+2. **Every region has its own shutdown calendar, and two move every year.** Europe drops to about half its
+   usual demand in August and North America to about 0.6× in July; Asia Pacific follows Lunar New Year (January or February) and Middle
+   East & Africa follows Ramadan, about 11 days earlier each year; Latin America slows every December,
+   which the events calendar does not list. The forecast places each dip in its month of 2027–28.
+3. **Stockouts hid 34 % of the demand in shortage months** (82k units, mostly the 2021–22 semiconductor
+   allocation), and the stockout file misses some: 46 more months show the shortfall-and-catch-up
+   signature. The forecast learns from requests, not shipments.
+4. **Customers pre-bought only once:** before the 9 % increase of January 2023 (announced in November),
+   December rose to 1.06× the autumn level and January fell to 0.74×; increases of 2–5 % (including the same
+   4.5 % in 2024) left no visible swing. The model therefore pre-buys only for increases of at least 6 % (any
+   threshold between 5 % and 9 % fits the history equally), so the 4.5 % of 2027 and 4.0 % of 2028 get a
+   normal winter. This replaced a pre-buy proportional to every increase: same accuracy, smaller winter bias
+   (see Validation).
+5. **EV parts +16 %, ICE parts −6 %** in monthly demand over the forecast window against the last 12
+   months; demand follows the EV adoption index (+5.0 % per point for EV parts), and the index levels off,
+   so EV growth slows instead of compounding.
+6. **Macro indicators do not lead demand reliably:** between 2019–22 and 2023–26, 17 of 56 family ×
+   indicator links reverse direction and only 13 keep their lead, so indicators drive what-if ranges, not
+   the point forecast.
+7. **What remains is noise:** a typical month is 23 % off its usual level, and that deviation says nothing
+   about the next month (correlation +0.02). Even a forecast that knew each monthly buyer's usual level with
+   hindsight would miss by 27 % (WAPE); the forecast, made 1–19 months ahead, scores 27.2 %.
 
 ---
 
@@ -77,7 +91,8 @@ demand*:
   to the calendar, and switch cycles over time. A quarterly order is three months of demand in one lump.
   The cycle is detected per series with a 9-state Viterbi pass.
 * **Holidays and shutdowns** — Lunar New Year and Ramadan (moving), NA July retooling, EU August.
-* **Pre-buying** before 1-January price increases, proportional to the size of the increase.
+* **Pre-buying** before a 1-January price increase, seen only once: before the 9 % increase of 2023 (announced
+  in November); the 2–5 % increases left no swing.
 * **Stockouts** — shipments understate demand; requested units are the truth (the file is incomplete:
   suspected unlisted months are flagged).
 * **Lifecycle** — launch ramp-ups, phase-outs before EOL, successors via `Replaces_SKU`.
@@ -88,13 +103,13 @@ demand*:
 1. **Order calendar** per series: cycle and phase, shutdown months, lost accounts.
 2. **De-lumping**: every order is spread over the months it covers → latent monthly demand.
    Holiday months carry less weight (learned effect), shutdown months a learned carry-over.
-3. **Drivers** on latent demand: month-of-year season, pre-buy (scaled by the announced increase),
-   EV adoption (EV parts +4.9 % per index point, ICE −1.0 %), learned regional holiday effects
-   (LNY −0.76, Ramadan −0.31, NA July −0.20, EU August −0.47 log per month, +0.1 catch-up).
+3. **Drivers** on latent demand: month-of-year season, pre-buy (only for increases of at least 6 %; see below),
+   EV adoption (EV parts +5.0 % per index point, ICE −1.1 %), learned regional holiday effects
+   (LNY −0.79, Ramadan −0.32, NA July −0.19, EU August −0.46 log per month, +0.1 catch-up).
 4. **Level** per series: recency-weighted (half-life 12 months), one-off orders capped, re-estimated after
    permanent breaks (e.g. Helios India second line).
 5. **Lifecycle & events**: learned launch ramp (≈40 % of mature level in months 0–2, mature after ~9),
-   learned EOL fade, zero after EOL; launches without history get the regional prior; customer events in
+   learned EOL fade (constrained to fall towards EOL), zero after EOL; launches without history get the regional prior; customer events in
    the window (Orion NA retooling 2027-07/08) get a factor learned from past events (≈0.14×).
 6. **Re-render**: latent demand is turned back into orders with each series' calendar.
 7. **Ensemble** with a global LightGBM model (direct multi-horizon, trained only on pseudo-origins before
@@ -111,23 +126,33 @@ demand*:
   smoother and looked ahead).
 * **Scored against unconstrained demand** (requested units where a stockout is listed).
 * **WAPE** (Σ|y−ŷ| / Σy) and **bias** (Σ(ŷ−y) / Σy), by family, region and horizon in the dashboard.
-* The ensemble weight was also chosen leave-one-origin-out (weights 0.2–0.4, WAPE 27.3 %).
-* **Where the −4 % bias comes from:** the 2022 and 2023 origins (−8 % each); the 2024 and 2025 origins are
-  within ±1.5 %. Middle East & Africa, entered in 2022 and still ramping up at the early origins, accounts
+* The ensemble weight was also chosen leave-one-origin-out (weights 0.2–0.35, WAPE 27.3 %).
+* **Where the −3.8 % bias comes from:** the 2022 and 2023 origins (−5.8 % and −8.8 %); the 2024 and 2025
+  origins are within ±1.5 %. Middle East & Africa, entered in 2022 and still ramping up at the early origins, accounts
   for over a third of the shortfall (bias −35 % from the 2022 origin, −1 % from 2025).
 * **Intervals** are checked out of sample: fitted on the 2022–24 origins and scored on 2025, 86 % of actuals
-  fall inside P10–P90 (8 % below P10, 5 % above P90).
+  fall inside P10–P90 (8 % below P10, 6 % above P90).
+* **Pre-buying** (decided 2026-11-24, tagged experiments in `outputs/experiments/`): the earlier model
+  scaled pre-buying with every price increase. That slope, fitted on 2–5 % increases, put January and
+  February 2023 about 20 % too low in the structural model at the 2022 origin, and deepened later Januaries
+  that had no swing. Pre-buying only from 6 % up gives the same WAPE (27.20 % against 27.19 %), a smaller
+  bias (−3.8 % against −4.0 %; winter months −5.4 % against −6.1 %) and a normal fitted season. Switching
+  pre-buying off entirely scores the same too, but would leave the price what-if without a learned effect.
+  LightGBM keeps every increase as a feature: its trees learn that only the large one moved orders.
+  December 2022 itself stays under-forecast by about 23 %: nothing before October 2022 showed pre-buying.
 
 | Model | WAPE |
 |---|---|
 | Ensemble (final) | **27.2 %** |
-| Structural alone | 27.5 % |
+| Structural alone | 27.4 % |
 | Global LightGBM alone | 28.6 % |
 | Seasonal naive | 38.3 % |
 | TSB / SBA / Croston | 50.9 / 50.8 / 51.0 % |
 | 12-month mean | 50.8 % |
 
-Month-to-month demand noise is ≈0.33 in log terms (white noise), so ≈25 % WAPE is close to the floor.
+How close to the floor: a typical month is 23 % off its usual level at random (white noise, no carry-over
+to the next month), and a forecast that knew each monthly buyer's usual level with hindsight would still have
+a WAPE of 27 %.
 
 **Things I tried that did not work (measured):** per-SKU trend lines (WAPE 36–37 %), SKU-pooled shrunk
 trends (≥27.6 %), region × month seasonality (27.6 %), stepwise macro regressions per family (unstable),
@@ -143,21 +168,27 @@ One Streamlit app with a top menu in four groups and one row of shared, cascadin
 
 | Group | Pages |
 |---|---|
-| Overview | Executive overview |
+| Overview | Executive overview · What the data hides |
 | History | Data health · Demand explorer · Anomaly monitor · Stockouts & lost sales · Macro drivers & EV shift |
 | Forecast | How the forecast works · Forecast & accuracy · Launches & end-of-life · What-if scenarios |
 | Planning | Procurement plan · Planner exceptions · Data download |
 
 The five required views are Executive overview, Data health, Demand explorer, Anomaly monitor and
-Forecast & accuracy; all seven optional views from the brief are there too, plus *How the forecast works*.
+Forecast & accuracy; all seven optional views from the brief are there too, plus *What the data hides* and
+*How the forecast works*.
 
-* **Key findings** on the Executive overview: six numbered notes computed from the outputs for the current
-  filter (error avoided against the naive benchmark, the January pre-buy swing, the EV shift, the Orion
-  retooling, unshipped demand, the planner review list), each linked to the page with the evidence.
+* **What the data hides** tells the story of the history in seven sections: each states a pattern found in
+  the data, proves it with one chart (measured so that it does not depend on the model it motivates) and
+  says what it changed in the forecast.
+* **Executive overview** notes, computed for the current filter: what the data hides (lumpy ordering,
+  the shutdown calendar, unshipped demand) and what it means for the next 19 months (error avoided against
+  the naive benchmark, the EV shift, the Orion retooling, the planner review list), each linked to its
+  evidence.
 * **How the forecast works** follows one series through the method: recorded orders, the monthly demand
   behind them and its forecast, and the forecast turned back into orders with P10–P90, next to that
   series' own backtest error.
-* **Data health** shows the issue counts and one raw record next to its clean version, field by field.
+* **Data health** shows one series as delivered next to its clean version, then one real raw record per
+  kind of error; the *Anomaly monitor* explains how each kind of real event was told apart from an error.
 * **What-if** reports indicator shocks (e.g. PMI −3) as a range: the sensitivities estimated on 2019–22
   and on 2023–26 disagree (the first half is dominated by the 2020–21 swing), so both are shown. Links with
   the wrong economic sign (demand rising as PMI falls) count as no effect. The EV index and price scenarios
@@ -184,7 +215,8 @@ src/celeris/
   features/    drivers.py, holidays.py, customer_events.py
   models/      base.py (Forecaster interface), structural.py, ml.py, baselines.py, ensemble.py, registry.py
   evaluation/  backtest.py, intervals.py, experiments.py
-  analysis/    anomalies.py, insights.py, findings.py (key findings for any selection)
+  analysis/    anomalies.py, insights.py, findings.py (key findings for any selection),
+               discoveries.py (evidence for "What the data hides"), cleaning_examples.py
   planning/    window.py, exceptions.py, procurement.py, scenarios.py   (logic behind the planning pages)
   reporting.py              submission validation, detailed forecast, revenue, model card
   pipeline.py               stages with declared inputs/outputs; status; leaderboard

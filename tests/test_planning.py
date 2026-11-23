@@ -112,6 +112,11 @@ def test_price_decision_moves_only_the_prebuy_months():
     eff = pd.Series(SC.price_log_effect(fc, pb, 6.0, 4.0, "2028-01"), index=fc["Date"])
     assert eff["2027-12"] == pytest.approx(0.04) and eff["2028-01"] == pytest.approx(-0.06)
     assert eff.drop(["2027-11", "2027-12", "2028-01", "2028-02"]).eq(0).all()
+    # with the model's threshold, increases below it trigger no pre-buying at all
+    small = SC.price_log_effect(fc, pb, 5.0, 4.0, "2028-01", min_pct=6.0)
+    assert (small == 0).all()
+    big = pd.Series(SC.price_log_effect(fc, pb, 9.0, 4.0, "2028-01", min_pct=6.0), index=fc["Date"])
+    assert big["2028-01"] == pytest.approx(-0.27)  # 9 points of pre-buying against none
 
 
 def test_aggregate_band_uses_backtest_errors_of_the_aggregate():

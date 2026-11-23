@@ -26,6 +26,13 @@ GROUPS: dict[str, list[Page]] = {
             "dashboard",
             "History and the 19-month forecast on one timeline, what matters most, and where the volume is.",
         ),
+        Page(
+            "discoveries",
+            "What the data hides",
+            "lightbulb",
+            "Seven patterns found in the sales history, the evidence for each, and what it changed in the forecast.",
+            False,
+        ),
     ],
     "History": [
         Page(

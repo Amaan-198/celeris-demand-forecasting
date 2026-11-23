@@ -77,3 +77,11 @@ def aggregate_band(bt: pd.DataFrame, monthly: pd.DataFrame, min_points: int = 12
             return out
     out["band_method"] = "sum of row quantiles"
     return out
+
+
+def aggregate_ratio(bt: pd.DataFrame, level: float, min_points: int = 12) -> float | None:
+    """The ``level`` quantile of actual / forecast for the monthly *total* of a selection in the
+    backtest (the same measure as ``aggregate_band``), or None with too little history."""
+    a = bt.groupby(["origin", "Date"])[["truth", "pred"]].sum()
+    a = a[a["pred"] > 0]
+    return float((a["truth"] / a["pred"]).quantile(level)) if len(a) >= min_points else None
