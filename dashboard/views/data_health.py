@@ -7,7 +7,6 @@ import charts as CH
 import data as D
 import theme as T
 import ui
-from celeris.data import clean as S
 
 dq = D.dq_report()
 iss = pd.DataFrame(dq["issues"])
@@ -158,75 +157,32 @@ recovered; otherwise the row is treated as <i>missing</i>, never as a zero order
         unsafe_allow_html=True,
     )
 
-# ---------------------------------------------------------------- one record
-clean_rows = D.apply(D.load("train_clean"))
-nfix = clean_rows["dq_flags"].fillna("").str.count(";")
-raw_rows = D.raw_train()
-once = raw_rows["Record_ID"].value_counts().loc[lambda c: c == 1].index  # loaded once: before/after unambiguous
-rid_ok = clean_rows["Record_ID"].notna() & ~clean_rows["Record_ID"].duplicated(keep=False)
-pick = ((nfix >= 4) & clean_rows["Record_ID"].isin(once) & rid_ok).fillna(False).astype(bool)
-worst = clean_rows.assign(n=nfix)[pick].sort_values(["n", "Record_ID"], ascending=[False, True]).head(12)
-worst = worst.set_index("Record_ID")
-if len(worst):
-    ui.section("One record, before and after: the records that needed the most fixes")
-    rid = st.selectbox(
-        "Record",
-        list(worst.index),
-        width=320,
-        format_func=lambda r: f"{r}  ({int(worst.at[r, 'n'])} fixes)",
+# ---------------------------------------------------------------- raw vs clean
+gal = D.cleaning_gallery()
+if len(gal):
+    flags = D.apply(D.load("train_clean"))["dq_flags"].fillna("")
+    n_units = int(flags.str.contains("units_scale_error|units_negative|units_comma|units_recovered").sum())
+    ui.section(
+        f"Raw vs clean, one real record per error: {n_units:,} rows had wrong or missing units, "
+        "each one a distorted demand point"
     )
-    before = raw_rows[raw_rows["Record_ID"] == rid].iloc[0]
-    after = worst.loc[rid]
-    fields = [
-        "Date",
-        "SKU_ID",
-        "Region",
-        "Customer_Name",
-        "Sales_Channel",
-        "Product_Family",
-        "SKU_Description",
-        "Units_Sold",
-        "Unit_Price_USD",
-        "Revenue_USD",
-    ]
-    cmp = (
-        pd.DataFrame(
-            {
-                "field": [f.replace("_", " ") for f in fields],
-                "raw extract": [before.get(f) for f in fields],
-                "clean": [after.get(f) for f in fields],
-            }
-        )
-        .astype(str)
-        .replace({"nan": "–", "None": "–"})
-    )
-    changed = cmp["raw extract"].str.strip() != cmp["clean"].str.strip()
-
-    # value columns as wide as their longest text, so a long value (SKU description) is never cut off:
-    # the table scrolls sideways instead, like the other wide tables
-    def fit(col: str) -> int:
-        return max(160, 7 * int(cmp[col].str.len().max()) + 24)
-
-    c1, c2 = st.columns([1.5, 1], gap="large")
-    with c1:
-        ui.table(
-            cmp.style.apply(lambda r: ["font-weight: 600"] * len(r) if changed[r.name] else [""] * len(r), axis=1),
-            column_config={
-                "field": st.column_config.TextColumn(width=130),
-                "raw extract": st.column_config.TextColumn(width=fit("raw extract")),
-                "clean": st.column_config.TextColumn(width=fit("clean")),
-            },
-        )
-    with c2:
-        fixes = [S.describe_flag(c) for c in str(after["dq_flags"]).split(";") if c]
-        st.markdown(
-            "<div class='lede'><b>What was fixed</b></div>"
-            + "".join(
-                f"<div class='lede' style='margin:0 0 4px 0'>{i}. {t[0].upper() + t[1:]}</div>"
-                for i, t in enumerate(fixes, 1)
+    ui.table(
+        gal.drop(columns="field"),
+        max_rows=len(gal),
+        column_config={
+            "error": st.column_config.TextColumn("error", width=280),
+            "rows": st.column_config.ProgressColumn(
+                "rows", format="%d", min_value=0, max_value=int(gal["rows"].max()), width=120, color=T.STEEL
             ),
-            unsafe_allow_html=True,
-        )
+            "raw": st.column_config.TextColumn("raw extract", width=190),
+            "clean": st.column_config.TextColumn("clean", width=250),
+            "record": st.column_config.TextColumn("record", width=110),
+        },
+    )
+    ui.note(
+        "Each row is a real record from the extract (loaded once, so the raw value is unambiguous). Quotes mark "
+        "stray spaces. Rows count every clean row with that fix; one row can have several."
+    )
 
 # ---------------------------------------------------------------- macro
 ui.section("Macro indicators: clean series (line) and the raw values that were corrected (amber)")

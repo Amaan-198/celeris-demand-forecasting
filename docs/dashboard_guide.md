@@ -143,10 +143,11 @@ extract (amber dot) to the number after cleaning (graphite dot), on a log scale.
 spelling, format or typo variant of a real one. The notes beside it count reloaded rows, rows with no
 units and rows with no region, and say what was done with each.
 
-**One record, before and after.** The picker lists the records that needed the most fixes (only records
-loaded once, so the before/after pair is unambiguous; the number of fixes is in brackets). The table
-shows each field raw and clean, with changed fields in bold (a long value such as the SKU description
-scrolls sideways); *What was fixed* names each fix in order.
+**Raw vs clean** (heading: how many rows had wrong or missing units). One row per kind of data error,
+largest first: how many rows had it (bar), and one real record showing the raw value as delivered next to
+the clean value. Every row is a visible change; examples are records loaded once (so the raw row is
+unambiguous) and, where possible, records where no other fix touched the same field. Quotes mark stray
+spaces. The record ID is in the last column.
 
 **Macro indicators.** Pick an indicator: the clean monthly series (graphite line) and every raw value
 that was corrected (amber circles; hover shows raw → clean), for example growth rates stored as
@@ -154,8 +155,8 @@ fractions and a PMI value off by ×10. The hatched band marks the months given f
 The note counts the corrections and says that indicators feed scenarios, not the point forecast.
 
 Source: `dq_report`, `train_raw` (raw extract), `train_clean` (per-row `dq_flags`; descriptions in
-`celeris/data/clean.py`), `anomaly_register`, `macro_raw`, `macro_clean`.
-Demo: open *One record, before and after* and walk through the bold fields.
+`celeris/data/clean.py`, examples in `celeris/analysis/cleaning_examples.py`), `anomaly_register`, `macro_raw`, `macro_clean`.
+Demo: read *Raw vs clean* top to bottom: the 2062 year, the ×10 units and the negative units are the stories.
 
 ## Demand explorer
 

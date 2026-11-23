@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from celeris import artifacts as A
+from celeris.analysis import cleaning_examples as cleaning_examples_mod
 from celeris.planning.window import Window
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,6 +143,18 @@ def raw_train() -> pd.DataFrame:
 @st.cache_data(show_spinner=False, max_entries=1)
 def _raw_train(version: tuple) -> pd.DataFrame:
     return pd.read_csv(A.path("train_raw"), dtype=str)
+
+
+def cleaning_gallery() -> pd.DataFrame:
+    """One raw -> clean example per kind of data error, for the active filters; see
+    celeris/analysis/cleaning_examples.py."""
+    key = tuple((c, tuple(v)) for c, v in active_filters().items())
+    return _cleaning_gallery(version("train_raw", "train_clean"), key)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _cleaning_gallery(version: tuple, filters: tuple) -> pd.DataFrame:
+    return cleaning_examples_mod.gallery(raw_train(), apply(load("train_clean")))
 
 
 def raw_train_profile() -> dict:
