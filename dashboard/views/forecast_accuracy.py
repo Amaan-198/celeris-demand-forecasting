@@ -115,8 +115,9 @@ with c2:
 puts it in the order month.<br><br>
 <b>The blend</b> ({wt["structural"]:.0%} structural, {wt["lgbm"]:.0%} LightGBM) beats both: business rules
 plus patterns learned across all series.<br><br>
-<b>The floor:</b> a typical month is {noise["median_abs_pct"]:.0%} off its usual level at random, so even a
-forecast that knew each monthly buyer's usual level with hindsight would miss by {noise["level_wape"]:.0%}.
+<b>The floor:</b> a typical month is {noise["median_abs_pct"]:.0%} off its usual level at random. On monthly
+buyers, a hindsight yardstick (the median of the six months either side) misses by {noise["bench_wape"]:.1%};
+the blend, on the same rows, by {noise["forecast_wape"]:.1%}.
 </div>""",
         unsafe_allow_html=True,
     )

@@ -262,7 +262,13 @@ def period_corr(d: pd.DataFrame, periods: dict[str, tuple[str, str]]) -> dict[st
 
 # ---------------------------------------------------------------- 7 noise
 def month_to_month(
-    panel: pd.DataFrame, latent: pd.DataFrame, since: str, sample: int = 2500, seed: int = 0, window: int = 6
+    panel: pd.DataFrame,
+    latent: pd.DataFrame,
+    since: str,
+    sample: int = 2500,
+    seed: int = 0,
+    window: int = 6,
+    rows: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """How far a monthly buyer's month is from its usual level, against the same for the next month.
 
@@ -273,7 +279,12 @@ def month_to_month(
 
     The size of the noise is measured against each month's usual level with hindsight: the median of
     the ``window`` months on each side, without the month itself. ``median_abs_pct`` is how far a typical
-    month is from it, ``level_wape`` the error (WAPE) of a forecast that knew that level exactly.
+    month is from it, ``level_wape`` the error (WAPE) of using that hindsight median as the forecast. The
+    median is itself estimated from twelve noisy months, so it is a benchmark, not a perfect forecast.
+
+    ``rows`` (backtest rows: key, ``t``, ``truth``, ``pred``) adds a like-for-like comparison: on the backtest
+    rows of the same months (monthly buyers, demand > 0, no shutdown, a hindsight level exists),
+    ``bench_wape`` is the hindsight benchmark's WAPE and ``forecast_wape`` the forecast's, ``bench_n`` the rows.
 
     Shutdown months are left out (calendar effects, not surprises). Returns a random sample of pairs
     for plotting and the statistics: correlation of the pairs, their standard deviation (log), and the
@@ -309,4 +320,13 @@ def month_to_month(
         median_abs_pct=float(np.median(np.abs(y / level - 1))),
         level_wape=float(np.abs(y - level).sum() / y.sum()),
     )
+    if rows is not None:
+        lvl = pd.DataFrame(np.exp(usual), index=ly.index, columns=ly.columns).stack().dropna().rename("level")
+        m = rows.join(lvl, on=[*KEY, "t"], how="inner")
+        m = m[m["truth"] > 0]
+        stats.update(
+            bench_n=len(m),
+            bench_wape=float((m["truth"] - m["level"]).abs().sum() / m["truth"].sum()),
+            forecast_wape=float((m["truth"] - m["pred"]).abs().sum() / m["truth"].sum()),
+        )
     return pairs.sample(min(sample, len(pairs)), random_state=seed).reset_index(drop=True), stats

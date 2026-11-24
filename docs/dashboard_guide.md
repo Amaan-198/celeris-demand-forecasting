@@ -411,7 +411,8 @@ against requested demand. The WAPE and bias formulas are under *Method*.
 **Error by method.** WAPE of the final blend (blue), its two members and the benchmarks (seasonal naive,
 12-month mean, Croston, SBA, TSB) in light blue; hover adds the bias. Beside it, one line each on why
 flat methods lose, why the blend, and the noise floor: how far a typical month is from its usual level, and
-the error of a forecast that knew that level with hindsight (the same measure as on *What the data hides*).
+the error of a hindsight yardstick (median of the six months either side) next to the blend's error on the
+same backtest rows of monthly buyers (the same measure as on *What the data hides*).
 
 **Where the error is.** The toggle chooses the model for all charts in this section and the replay
 (final, structural, LightGBM, seasonal naive).

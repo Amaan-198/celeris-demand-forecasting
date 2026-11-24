@@ -94,6 +94,12 @@ def test_month_to_month_noise_is_uncorrelated():
     # lognormal noise of 0.3: a typical month is ~20 % off its level; a hindsight level forecast misses ~25 %
     assert stats["median_abs_pct"] == pytest.approx(0.2, abs=0.04)
     assert stats["level_wape"] == pytest.approx(0.25, abs=0.04)
+    # matched comparison: a forecast equal to the hindsight level scores exactly the yardstick, on the same rows
+    lvl_rows = p.assign(truth=p["y"], pred=100.0)[["SKU_ID", "Region", "t", "truth", "pred"]]
+    _, s2 = X.month_to_month(p, lat, since="2019-01", rows=lvl_rows)
+    assert 0 < s2["bench_n"] <= len(p)
+    assert s2["forecast_wape"] == pytest.approx(0.24, abs=0.04)  # the true level beats the noisy 12-month median
+    assert s2["bench_wape"] > s2["forecast_wape"]
 
 
 def test_month_to_month_sees_persistence():

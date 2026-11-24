@@ -44,8 +44,9 @@ Each one has a chart with the evidence on the dashboard page *What the data hide
    indicator links reverse direction and only 13 keep their lead, so indicators drive what-if ranges, not
    the point forecast.
 7. **What remains is noise:** a typical month is 23 % off its usual level, and that deviation says nothing
-   about the next month (correlation +0.02). Even a forecast that knew each monthly buyer's usual level with
-   hindsight would miss by 27 % (WAPE); the forecast, made 1–19 months ahead, scores 27.2 %.
+   about the next month (correlation +0.02). A hindsight yardstick (each monthly buyer's month set to the
+   median of the six months either side) misses by 26.6 % (WAPE); on the same backtest rows the forecast,
+   made 1–19 months ahead, misses by 27.1 %.
 
 ---
 
@@ -151,8 +152,9 @@ demand*:
 | 12-month mean | 50.8 % |
 
 How close to the floor: a typical month is 23 % off its usual level at random (white noise, no carry-over
-to the next month), and a forecast that knew each monthly buyer's usual level with hindsight would still have
-a WAPE of 27 %.
+to the next month). On monthly buyers, a hindsight yardstick (the median of the six months either side of
+each month) has a WAPE of 26.6 %; the forecast, on the same backtest rows, 27.1 %. (The 27.2 % above covers
+every series, zeros included, so it is not the like-for-like number.)
 
 **Things I tried that did not work (measured):** per-SKU trend lines (WAPE 36–37 %), SKU-pooled shrunk
 trends (≥27.6 %), region × month seasonality (27.6 %), stepwise macro regressions per family (unstable),

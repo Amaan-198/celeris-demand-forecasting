@@ -187,6 +187,7 @@ DISCOVERY_INPUTS = (
     "family_index",
     "leadlag",
     "leadlag_stability",
+    "backtest_rows",
 )
 
 
@@ -214,7 +215,7 @@ def _discoveries(version: tuple) -> dict:
         winters=X.winters(panel, fc, PRICE_INCREASE),
         powertrain=X.powertrain_shift(lat, panel, fc, w.shift(-70)),
     )
-    noise, out["noise_stats"] = X.month_to_month(panel, lat, since)
+    noise, out["noise_stats"] = X.month_to_month(panel, lat, since, rows=load("backtest_rows"))
     out["noise"] = noise
     stab = load("leadlag_stability")
     pair = X.unstable_pair(stab, ["ISM_Manufacturing_PMI", "New_Vehicle_Orders_Index", "Auto_Production_YoY_Pct"])

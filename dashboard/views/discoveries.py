@@ -482,9 +482,10 @@ with c1:
 with c2:
     effect(
         "Chasing last month's number would add error, so the forecast estimates each series' level and structure "
-        "(cycle, calendar, lifecycle) and leaves the noise alone. Even a forecast that knew each monthly buyer's "
-        f"usual level with hindsight would miss by {ns['level_wape']:.0%} (WAPE); the forecast, made 1 to "
-        f"{metrics_h} months ahead for every series, scores {wape['ensemble']:.1%} in the backtest."
+        "(cycle, calendar, lifecycle) and leaves the noise alone. As a yardstick, setting each monthly buyer's "
+        f"month to the median of the six months either side, which takes hindsight, misses by {ns['bench_wape']:.1%} "
+        f"(WAPE). On the same backtest months the forecast, made 1 to {metrics_h} months ahead, misses by "
+        f"{ns['forecast_wape']:.1%}."
     )
     st.page_link("views/forecast_accuracy.py", label="Forecast & accuracy", icon=":material/target:")
 ui.method(
@@ -493,5 +494,8 @@ ui.method(
     "the next month against the six after it (on logs): the two never share a month, so pure noise would show a "
     "correlation of zero (a baseline containing the neighbouring month biases it below zero, a shared one above). "
     "Monthly buyers "
-    f"since {E['since']}, shutdown months left out; the chart shows a random sample of {len(E['noise']):,} pairs."
+    f"since {E['since']}, shutdown months left out; the chart shows a random sample of {len(E['noise']):,} pairs. "
+    f"The yardstick and the forecast are scored on the same {ns['bench_n']:,} backtest rows: monthly buyers, "
+    "months with demand, no shutdown, both neighbours' windows available. On every series and every month, "
+    f"zeros included, the forecast scores {wape['ensemble']:.1%}."
 )
