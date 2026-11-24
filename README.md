@@ -3,6 +3,9 @@
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028),
 built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, Phase 2 (solo entry).
 
+**▶ [Demo video](https://youtu.be/VxaquCx3BBQ)** · [Dashboard guide](docs/dashboard_guide.md) ·
+[Final forecast](outputs/submissions/submission.csv)
+
 ![Executive overview of the dashboard](docs/img/executive.png)
 
 | | |
@@ -10,12 +13,18 @@ built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, 
 | **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
 | **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2 %**, bias −3.8 % · seasonal naive 38.3 % · 12-month mean 50.8 % · Croston/SBA/TSB ≈ 51 % |
 | **Business impact** | about 181k fewer units of forecast error a year than repeating last year's orders; lost accounts, launches, end-of-life and customer events handled explicitly; 242 series flagged for a planner |
+| **Close to the limit** | a hindsight yardstick that sees six months either side of each month misses by 26.6 %; the forecast, made 1–19 months ahead, misses by 27.1 % on the same rows |
 | **Ranges** | P10/P50/P90 per row: 86 % of actuals inside P10–P90 on a held-out origin (nominal 80 %, so slightly conservative) |
 | **Dashboard** | Streamlit, 14 pages: 5 required views, all 7 optional views, a page with the seven patterns found in the data and their evidence, and a page that walks one series through the method |
 
 The competition data is not in the repository: put the six CSV files in `data/raw/` (see Quick start).
 
-### Key findings
+**Contents:** [Key findings](#key-findings) · [1. Quick start](#1-quick-start) ·
+[2. Data](#2-what-is-in-the-data-and-what-i-did-about-it) · [3. Model](#3-model-de-lump--forecast-latent-demand--re-render) ·
+[4. Validation](#4-validation) · [5. Dashboard](#5-dashboard) ·
+[6. Architecture](#6-architecture-and-how-to-change-things) · [7. Use of AI tools](#7-use-of-ai-tools)
+
+## Key findings
 
 Each one has a chart with the evidence on the dashboard page *What the data hides*.
 
@@ -25,9 +34,10 @@ Each one has a chart with the evidence on the dashboard page *What the data hide
    the monthly demand behind the orders and re-collecting it into order months is the core of the method:
    error falls from 38 % (repeat last year) and 51 % (smoothing methods) to 27 %.
 2. **Every region has its own shutdown calendar, and two move every year.** Europe drops to about half its
-   usual demand in August and North America to about 0.6× in July; Asia Pacific follows Lunar New Year (January or February) and Middle
-   East & Africa follows Ramadan, about 11 days earlier each year; Latin America slows every December,
-   which the events calendar does not list. The forecast places each dip in its month of 2027–28.
+   usual demand in August and North America to about 0.6× in July; Asia Pacific follows Lunar New Year
+   (January or February) and Middle East & Africa follows Ramadan, about 11 days earlier each year; Latin
+   America slows every December, which the events calendar does not list. The forecast places each dip
+   in its month of 2027–28.
 3. **Stockouts hid 34 % of the demand in shortage months** (82k units, mostly the 2021–22 semiconductor
    allocation), and the stockout file misses some: 46 more months show the shortfall-and-catch-up
    signature. The forecast learns from requests, not shipments.
@@ -71,33 +81,33 @@ Stages can be run on their own: `python -m celeris.pipeline clean panel anomalie
 | Stage | Output |
 |---|---|
 | `clean` | `data/processed/*.parquet`, `reports/data_quality.json` (machine-readable data-quality report) |
-| `panel` | `data/interim/panel.parquet` — complete series × month grid, ordering cycles |
+| `panel` | `data/interim/panel.parquet`: complete series × month grid, ordering cycles |
 | `anomalies` | `outputs/anomalies/anomaly_register.csv`, de-lumped latent demand |
-| `insights` | `outputs/insights/` — feature table, intermittency classes, macro lead/lag, stability, EV shift, what-if sensitivities per period |
-| `backtest` | `outputs/backtest/rows.parquet`, `metrics.json` — all models, 4 origins × up to 19 months |
+| `insights` | `outputs/insights/`: feature table, intermittency classes, macro lead/lag, stability, EV shift, what-if sensitivities per period |
+| `backtest` | `outputs/backtest/rows.parquet`, `metrics.json`: all models, 4 origins × up to 19 months |
 | `forecast` | submission, `outputs/forecasts/forecast_detailed.csv` (P10/P50/P90, revenue, flags, monthly demand before re-rendering), `model_card.json` |
 
 ## 2. What is in the data (and what I did about it)
 
-**Errors (fixed)** — dates in 7 formats and a `2062` typo; 3,682 reloaded rows (latest load wins);
+**Errors (fixed):** dates in 7 formats and a `2062` typo; 3,682 reloaded rows (latest load wins);
 ~30 region spellings, SKU/customer/channel variants and customer-name typos; units with commas,
 placeholders, sign errors and ×10 errors; prices in cents / wrong currency; revenue that does not
 reconcile; macro values stored on the wrong scale. Every fix is counted in `reports/data_quality.json`
 and every affected row is flagged in the anomaly register.
 
-**Real events (modelled, not "cleaned away")** — the key to this data set is that *orders are not
+**Real events (modelled, not "cleaned away"):** the key to this data set is that *orders are not
 demand*:
 
 * **Ordering cycles.** Customers order monthly, every 2nd month, quarterly or 2-of-3 months, phase-locked
   to the calendar, and switch cycles over time. A quarterly order is three months of demand in one lump.
   The cycle is detected per series with a 9-state Viterbi pass.
-* **Holidays and shutdowns** — Lunar New Year and Ramadan (moving), NA July retooling, EU August.
+* **Holidays and shutdowns:** Lunar New Year and Ramadan (moving), NA July retooling, EU August.
 * **Pre-buying** before a 1-January price increase, seen only once: before the 9 % increase of 2023 (announced
   in November); the 2–5 % increases left no swing.
-* **Stockouts** — shipments understate demand; requested units are the truth (the file is incomplete:
+* **Stockouts:** shipments understate demand; requested units are the truth (the file is incomplete:
   suspected unlisted months are flagged).
-* **Lifecycle** — launch ramp-ups, phase-outs before EOL, successors via `Replaces_SKU`.
-* **Accounts** — lost accounts, customer switches, a strike, a capacity expansion, a new region (MEA).
+* **Lifecycle:** launch ramp-ups, phase-outs before EOL, successors via `Replaces_SKU`.
+* **Accounts:** lost accounts, customer switches, a strike, a capacity expansion, a new region (MEA).
 
 ## 3. Model: "de-lump → forecast latent demand → re-render"
 
@@ -110,8 +120,9 @@ demand*:
 4. **Level** per series: recency-weighted (half-life 12 months), one-off orders capped, re-estimated after
    permanent breaks (e.g. Helios India second line).
 5. **Lifecycle & events**: learned launch ramp (≈40 % of mature level in months 0–2, mature after ~9),
-   learned EOL fade (constrained to fall towards EOL), zero after EOL; launches without history get the regional prior; customer events in
-   the window (Orion NA retooling 2027-07/08) get a factor learned from past events (≈0.14×).
+   learned EOL fade (constrained to fall towards EOL), zero after EOL; launches without history get the
+   regional prior; customer events in the window (Orion NA retooling 2027-07/08) get a factor learned from
+   past events (≈0.14×).
 6. **Re-render**: latent demand is turned back into orders with each series' calendar.
 7. **Ensemble** with a global LightGBM model (direct multi-horizon, trained only on pseudo-origins before
    each backtest origin): 0.7 × structural + 0.3 × LightGBM.
@@ -129,8 +140,8 @@ demand*:
 * **WAPE** (Σ|y−ŷ| / Σy) and **bias** (Σ(ŷ−y) / Σy), by family, region and horizon in the dashboard.
 * The ensemble weight was also chosen leave-one-origin-out (weights 0.2–0.35, WAPE 27.3 %).
 * **Where the −3.8 % bias comes from:** the 2022 and 2023 origins (−5.8 % and −8.8 %); the 2024 and 2025
-  origins are within ±1.5 %. Middle East & Africa, entered in 2022 and still ramping up at the early origins, accounts
-  for over a third of the shortfall (bias −34 % from the 2022 origin, −1 % from 2025).
+  origins are within ±1.5 %. Middle East & Africa, entered in 2022 and still ramping up at the early
+  origins, accounts for over a third of the shortfall (bias −34 % from the 2022 origin, −1 % from 2025).
 * **Intervals** are checked out of sample: fitted on the 2022–24 origins and scored on 2025, 86 % of actuals
   fall inside P10–P90 (8 % below P10, 6 % above P90).
 * **Pre-buying** (compared in tagged backtest experiments): the earlier model
@@ -158,10 +169,10 @@ every series, zeros included, so it is not the like-for-like number.)
 
 **Things I tried that did not work (measured):** per-SKU trend lines (WAPE 36–37 %), SKU-pooled shrunk
 trends (≥27.6 %), region × month seasonality (27.6 %), stepwise macro regressions per family (unstable),
-and even a *perfect* (oracle) family-level macro index — no gain. Lead/lag analysis shows why: the best
+and even a *perfect* (oracle) family-level macro index gave no gain. Lead/lag analysis shows why: the best
 lead (0–6 months) is the same in 2019–22 and 2023–26 for only 13 of 56 family × indicator pairs, little more
-than chance, and 17 pairs reverse direction. Macro indicators are
-therefore used for insight and what-if scenarios, not in the point forecast.
+than chance, and 17 pairs reverse direction. Macro indicators are therefore used for insight and what-if
+scenarios, not in the point forecast.
 
 ## 5. Dashboard
 
@@ -197,8 +208,8 @@ Forecast & accuracy; all seven optional views from the brief are there too, plus
   use the forecast model's own fitted effects.
 * History and forecast share one timeline; the forecast window is hatched (the drafting convention for
   a projection) on every chart that reaches into it. In charts, blue is the forecast, graphite and grey
-  are history, amber marks something to act on or that was wrong (exceptions, overdue orders, corrected raw values), and violet is a what-if scenario; product
-  families keep one fixed colour from a colour-blind-safe palette. Method details (formulas, test scores)
+  are history, amber marks something to act on or that was wrong (exceptions, overdue orders, corrected
+  raw values), and violet is a what-if scenario; product families keep one fixed colour from a colour-blind-safe palette. Method details (formulas, test scores)
   sit in a collapsed *Method* box under the chart they explain.
 * Every number is read from the pipeline outputs; nothing is typed in by hand.
 
