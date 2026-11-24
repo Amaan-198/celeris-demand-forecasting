@@ -365,9 +365,7 @@ def calendar_heatmap(cal: pd.DataFrame, groups: list[str], by: str = "Region", c
                     customdata=np.dstack([np.array(when), note.values]),
                     hovertemplate="<b>%{customdata[0]}</b>"
                     + (" (forecast)" if part else "")
-                    + "<br>%{z:.2f}× a normal month<br>%{customdata[1]}<extra>"
-                    + g
-                    + "</extra>",
+                    + "<br>%{z:.2f}× a normal month<br>%{customdata[1]}<extra></extra>",  # panel title names g
                     hoverongaps=False,
                 ),
                 r,

@@ -68,7 +68,7 @@ for c, per in enumerate(periods, 1):
             textfont=dict(size=10.5, family=T.FONT),
             showscale=c == 2,
             colorbar=dict(thickness=9, outlinewidth=0, tickvals=[-1, 0, 1], len=0.8),
-            hovertemplate="%{y} ← %{x}<br>%{text}<extra>" + span[per] + "</extra>",
+            hovertemplate="%{y} ← %{x}<br>%{text}<extra></extra>",  # the panel title names the period
         ),
         1,
         c,
