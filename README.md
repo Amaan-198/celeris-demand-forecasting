@@ -130,10 +130,10 @@ demand*:
 * The ensemble weight was also chosen leave-one-origin-out (weights 0.2–0.35, WAPE 27.3 %).
 * **Where the −3.8 % bias comes from:** the 2022 and 2023 origins (−5.8 % and −8.8 %); the 2024 and 2025
   origins are within ±1.5 %. Middle East & Africa, entered in 2022 and still ramping up at the early origins, accounts
-  for over a third of the shortfall (bias −35 % from the 2022 origin, −1 % from 2025).
+  for over a third of the shortfall (bias −34 % from the 2022 origin, −1 % from 2025).
 * **Intervals** are checked out of sample: fitted on the 2022–24 origins and scored on 2025, 86 % of actuals
   fall inside P10–P90 (8 % below P10, 6 % above P90).
-* **Pre-buying** (decided 2026-11-24, tagged experiments in `outputs/experiments/`): the earlier model
+* **Pre-buying** (compared in tagged backtest experiments): the earlier model
   scaled pre-buying with every price increase. That slope, fitted on 2–5 % increases, put January and
   February 2023 about 20 % too low in the structural model at the 2022 origin, and deepened later Januaries
   that had no swing. Pre-buying only from 6 % up gives the same WAPE (27.20 % against 27.19 %), a smaller
