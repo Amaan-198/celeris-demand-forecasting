@@ -64,3 +64,26 @@ def test_every_page_renders(case):
             garbage[page] = [b[:160] for b in bad]
     assert not failed, failed
     assert not garbage, garbage
+
+
+def test_reset_clears_filters():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "dashboard" / "app.py"), default_timeout=300)
+    at.session_state["f_Region"] = ["Europe"]
+    at.switch_page("views/demand_explorer.py").run()
+    assert not at.exception
+    at.button[0].click().run()  # the filter bar's Reset (drawn first, in app.py)
+    assert not at.exception, [e.value for e in at.exception]
+    assert all(not ms.value for ms in at.multiselect[:5])
+
+
+def test_accuracy_model_toggle():
+    # every model in the toggle, including seasonal naive (the replay compares a model with seasonal naive)
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "dashboard" / "app.py"), default_timeout=300)
+    at.switch_page("views/forecast_accuracy.py").run()
+    for opt in at.segmented_control[0].options:
+        at.segmented_control[0].set_value(opt).run()
+        assert not at.exception, (opt, [e.value for e in at.exception])

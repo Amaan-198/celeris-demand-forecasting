@@ -306,10 +306,14 @@ def filter_bar() -> None:
         if key in st.session_state:
             st.session_state[key] = [v for v in st.session_state[key] if v in opts]
         col.multiselect(LABELS[c], opts, key=key, placeholder=PLACEHOLDER[c])
-    if cols[-1].button("Reset", width="stretch", disabled=not any(active_filters().values())):
-        for c in FILTERS:
-            st.session_state[f"f_{c}"] = []
-        st.rerun()
+    # cleared in a callback: it runs before the next run draws the filters (a widget's value cannot be
+    # changed after the widget is drawn in the same run)
+    cols[-1].button("Reset", width="stretch", disabled=not any(active_filters().values()), on_click=reset_filters)
+
+
+def reset_filters() -> None:
+    for c in FILTERS:
+        st.session_state[f"f_{c}"] = []
 
 
 def active_filters() -> dict:

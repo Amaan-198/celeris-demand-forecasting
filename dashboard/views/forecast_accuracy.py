@@ -281,11 +281,12 @@ ui.section(
     ),
     "Opens on the most recent origin; Play steps through all of them from the first, the slider picks one.",
 )
-a = bt.groupby(["origin", "Date"])[["truth", model_col, "pred_seasonal_naive"]].sum().reset_index()
+cols = list(dict.fromkeys(["truth", model_col, "pred_seasonal_naive"]))  # the model may be seasonal naive itself
+a = bt.groupby(["origin", "Date"])[cols].sum().reset_index()
 a["x"] = a.groupby("origin").cumcount() + 1
 origins = sorted(a["origin"].unique())
-ymax = a[["truth", model_col, "pred_seasonal_naive"]].max().max() * 1.06
-ymin = a[["truth", model_col, "pred_seasonal_naive"]].min().min() * 0.85
+ymax = a[cols].max().max() * 1.06
+ymin = a[cols].min().min() * 0.85
 
 
 def traces(o):
