@@ -1,12 +1,16 @@
 # Celeris demand forecasting and planning
 
-Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028),
-built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, Phase 2 (solo entry).
+> **Orders are not demand.** Forecast the monthly demand behind the orders, and the error falls from 38% (repeating
+> last year) to **27%**, within half a point of a hindsight yardstick that is allowed to see the future.
 
-**▶ [Demo video](https://youtu.be/VxaquCx3BBQ)** · **[Live dashboard](https://demand-forecast-planning.streamlit.app)** (no install; may take a minute to wake up) ·
-[Dashboard guide](docs/dashboard_guide.md) · [Final forecast](outputs/submissions/submission.csv)
+**▶ [Demo video](https://youtu.be/VxaquCx3BBQ)** · **[Live dashboard](https://demand-forecast-planning.streamlit.app)**
+(no install; may take a minute to wake up) · [Dashboard guide](docs/dashboard_guide.md) ·
+[Final forecast](outputs/submissions/submission.csv)
 
-![Executive overview of the dashboard](docs/img/executive.png)
+[![History and the 19-month forecast with its P10–P90 range](docs/img/hero.png)](https://demand-forecast-planning.streamlit.app)
+
+Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028), built from a messy
+ERP extract, plus a 14-page planning dashboard. MKS AI/ML Hackathon, Phase 2 (solo entry).
 
 | | |
 |---|---|
