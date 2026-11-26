@@ -2,9 +2,9 @@
 
 [![Orders are not demand. Forecast the demand behind them. Backtest error 27.2% against 38.3% for repeating last year; history and the 19-month forecast](docs/img/banner.png)](https://demand-forecast-planning.streamlit.app)
 
-**▶ [Demo video](https://youtu.be/VxaquCx3BBQ)** · **[Live dashboard](https://demand-forecast-planning.streamlit.app)**
-(no install; may take a minute to wake up) · [Dashboard guide](docs/dashboard_guide.md) ·
-[Final forecast](outputs/submissions/submission.csv)
+**Live dashboard:** [demand-forecast-planning.streamlit.app](https://demand-forecast-planning.streamlit.app)<br>
+**Demo video:** [youtu.be/VxaquCx3BBQ](https://youtu.be/VxaquCx3BBQ)<br>
+**Docs:** [Dashboard guide](docs/dashboard_guide.md) · [Final forecast (submission.csv)](outputs/submissions/submission.csv)
 
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028), built from a messy
 ERP extract, plus a 14-page planning dashboard. MKS AI/ML Hackathon, Phase 2 (solo entry).
