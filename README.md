@@ -7,8 +7,7 @@
 (no install; may take a minute to wake up) · [Dashboard guide](docs/dashboard_guide.md) ·
 [Final forecast](outputs/submissions/submission.csv)
 
-[![One quarterly customer: the orders as recorded, the steady monthly demand behind them and its forecast, and the forecast turned back into orders with P10–P90 ranges](docs/img/hero_method.png)](https://demand-forecast-planning.streamlit.app/forecast_method)
-<sub>One quarterly customer: (1) the orders as recorded, (2) the steady monthly demand behind them and its forecast, (3) the forecast turned back into orders, with P10–P90 ranges.</sub>
+[![History and the 19-month forecast with its P10–P90 range](docs/img/hero.png)](https://demand-forecast-planning.streamlit.app)
 
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028), built from a messy
 ERP extract, plus a 14-page planning dashboard. MKS AI/ML Hackathon, Phase 2 (solo entry).
@@ -21,8 +20,6 @@ ERP extract, plus a 14-page planning dashboard. MKS AI/ML Hackathon, Phase 2 (so
 | **Close to the limit** | a hindsight yardstick that sees six months either side of each month misses by 26.6 %; the forecast, made 1–19 months ahead, misses by 27.1 % on the same rows |
 | **Ranges** | P10/P50/P90 per row: 86 % of actuals inside P10–P90 on a held-out origin (nominal 80 %, so slightly conservative) |
 | **Dashboard** | Streamlit, 14 pages: 5 required views, all 7 optional views, a page with the seven patterns found in the data and their evidence, and a page that walks one series through the method |
-
-![History and the 19-month forecast with its P10–P90 range](docs/img/hero.png)
 
 The competition data is not in the repository: put the six CSV files in `data/raw/` (see Quick start).
 
