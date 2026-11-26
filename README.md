@@ -3,8 +3,8 @@
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028),
 built from a messy ERP extract, plus a planning dashboard. MKS AI/ML Hackathon, Phase 2 (solo entry).
 
-**▶ [Demo video](https://youtu.be/VxaquCx3BBQ)** · [Dashboard guide](docs/dashboard_guide.md) ·
-[Final forecast](outputs/submissions/submission.csv)
+**▶ [Demo video](https://youtu.be/VxaquCx3BBQ)** · **[Live dashboard](https://demand-forecast-planning.streamlit.app)** (no install; may take a minute to wake up) ·
+[Dashboard guide](docs/dashboard_guide.md) · [Final forecast](outputs/submissions/submission.csv)
 
 ![Executive overview of the dashboard](docs/img/executive.png)
 
