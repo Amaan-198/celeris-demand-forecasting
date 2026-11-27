@@ -1,0 +1,49 @@
+# Keeps the hosted dashboard awake. Streamlit Community Cloud puts apps to sleep after about
+# 12 hours without a real visit, and a plain HTTP ping does not count, so this opens the app
+# in a headless browser, wakes it if it is asleep, and waits until the dashboard renders.
+name: Keep the live dashboard awake
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"   # every 4 hours
+  workflow_dispatch:          # run by hand from the Actions tab
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a headless browser
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Open the dashboard
+        env:
+          APP_URL: https://demand-forecast-planning.streamlit.app
+        run: |
+          python - <<'PY'
+          import os, re, time
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ["APP_URL"]
+          with sync_playwright() as p:
+              page = p.chromium.launch().new_page()
+              page.goto(url, wait_until="domcontentloaded", timeout=120_000)
+              deadline = time.time() + 600
+              woke = False
+              while time.time() < deadline:
+                  for frame in page.frames:
+                      btn = frame.get_by_role("button", name=re.compile("get this app back up", re.I))
+                      if btn.count():
+                          btn.first.click()
+                          woke = True
+                          print("App was asleep: clicked the wake-up button")
+                      if frame.get_by_text("Executive overview").count():
+                          print("Dashboard rendered" + (" after waking" if woke else ""))
+                          raise SystemExit(0)
+                  time.sleep(10)
+              raise SystemExit("Dashboard did not render within 10 minutes")
+          PY
