@@ -11,6 +11,7 @@ import streamlit as st
 import data as D  # Streamlit puts this folder on sys.path and reloads edited modules
 import menu as PG
 import theme as T
+import ui
 
 st.set_page_config(
     page_title="Celeris demand planning",
@@ -36,10 +37,10 @@ nav = st.navigation(
     position="top",
 )
 page = next(p for p in PG.BY_FILE.values() if p.title == nav.title)
-st.markdown(
-    f"<div class='hdr'><div class='title'>{page.title}</div><div class='sub'>{page.subtitle}</div></div>",
-    unsafe_allow_html=True,
-)
+st.session_state["_page"] = page.file
+ui.HEADER = st.empty()  # a page may replace the subtitle with a computed summary (ui.summary)
+ui.header(page.title, page.subtitle)
 if page.filters:
     D.filter_bar()
 nav.run()
+ui.next_link(page.file)

@@ -233,7 +233,13 @@ def real_events(
                 SKU_ID=k[0],
                 Region=k[1],
                 Customer_Name=cust.get(k),
-                reason="No orders in the last 4+ expected order months",
+                # the rule (structural.calendars): the last 4 expected order months empty, or no order at
+                # all for 9 months; state the gap that was actually observed
+                reason=(
+                    f"No order since {last} ({t_end - int(P.month_index(pd.Series([last]))[0])} months)"
+                    if last
+                    else "No order in the history"
+                ),
                 action="forecast = 0",
             )
         )

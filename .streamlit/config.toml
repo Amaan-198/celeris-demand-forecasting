@@ -1,22 +1,23 @@
 [theme]
+# palette and fonts: colours mirrored in dashboard/theme.py
 base = "light"
-primaryColor = "#2a6fd0"
-backgroundColor = "#f3f5f4"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#1f252b"
-borderColor = "#d8dddb"
-linkColor = "#2a6fd0"
+primaryColor = "#2F6E99"
+backgroundColor = "#F4F0E2"
+secondaryBackgroundColor = "#FAF7EE"
+textColor = "#1F1E1D"
+borderColor = "#DCD6C4"
+linkColor = "#2F6E99"
 # Fonts go through the theme (not page CSS) so Streamlit's own icon font is left alone.
-font = "'IBM Plex Sans':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"
-headingFont = "'IBM Plex Sans Condensed':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap"
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+headingFont = "'Source Serif 4':https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap"
 baseFontSize = 15
 baseRadius = "small"
 buttonRadius = "small"
 showWidgetBorder = true
-dataframeBorderColor = "#e3e7e5"
-dataframeHeaderBackgroundColor = "#e8ecea"
-dataframeHeaderTextColor = "#5c6873"
-chartCategoricalColors = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
+dataframeBorderColor = "#E6E0CF"
+dataframeHeaderBackgroundColor = "#EDE8D8"
+dataframeHeaderTextColor = "#5C5A54"
+chartCategoricalColors = ["#3F7F95", "#C7853A", "#7C5E9B", "#5E8C4A", "#B8615A", "#8C7A5B", "#4E5D7A"]
 
 [server]
 headless = true

@@ -11,20 +11,67 @@ import menu
 import theme as T
 
 
-def kpis(items: list[tuple]) -> None:
-    """Readout strip. Each item: (label, value, sub[, lead]). ``value`` may contain a <small>
-    unit; ``sub`` is a one-line context (may contain <b>; cut with an ellipsis if too long).
-    ``lead`` colours the figure forecast blue: use it only for a forecast figure."""
+def spark(values, highlight: list[bool] | None = None, width: int = 180, height: int = 30) -> str:
+    """Tiny inline bar chart for a KPI card (G6): grey bars, the highlighted ones (e.g. the forecast
+    window) in the forecast blue."""
+    import numpy as np
+
+    v = np.asarray(values, dtype=float)
+    if not len(v) or not np.isfinite(v).any():
+        return ""
+    v = np.nan_to_num(v)
+    hl = highlight if highlight is not None else [False] * len(v)
+    top = max(v.max(), 1e-9)
+    w = width / len(v)
+    bars = "".join(
+        f"<rect x='{i * w + 0.5:.1f}' y='{height - h:.1f}' width='{max(w - 1, 0.6):.1f}' height='{h:.1f}' "
+        f"fill='{T.FORECAST_FILL if on else T.HISTORY_LIGHT}'/>"
+        for i, (x, on) in enumerate(zip(v, hl))
+        for h in [max(height * x / top, 0.5)]
+    )
+    return f"<svg width='100%' height='{height}' viewBox='0 0 {width} {height}' preserveAspectRatio='none'>{bars}</svg>"
+
+
+def kpis(items: list) -> None:
+    """KPI cards (G6). Each item is a tuple (label, value, sub[, lead]) or a dict with keys label, value,
+    and optionally delta (change against a baseline, e.g. '+3.9% vs the previous 19 months'; the arrow is
+    added from its sign), sub (one context line, may contain <b>), lead (colours the value forecast blue:
+    only for a forecast figure) and spark (HTML from ``spark``). ``value`` may contain a <small> unit."""
     cells = []
     for it in items:
-        label, value, sub = it[0], it[1], it[2] if len(it) > 2 else ""
-        lead = " lead" if len(it) > 3 and it[3] else ""
-        tip = html.escape(re.sub("<[^>]+>", "", sub), quote=True)  # full text on hover if it is cut
+        if not isinstance(it, dict):
+            it = dict(label=it[0], value=it[1], sub=it[2] if len(it) > 2 else "", lead=len(it) > 3 and it[3])
+        delta = it.get("delta") or ""
+        arrow = "▲" if delta.lstrip()[:1] == "+" else "▼" if delta.lstrip()[:1] in "-−" else ""
+        d = f"<div class='d'><span class='arr'>{arrow}</span>{delta}</div>" if delta else ""
+        sub = f"<div class='s'>{it.get('sub', '')}</div>" if it.get("sub") else ""
+        sp = f"<div class='spark'>{it['spark']}</div>" if it.get("spark") else ""
         cells.append(
-            f"<div class='cell{lead}'><div class='l'>{html.escape(label)}</div>"
-            f"<div class='v'>{value}</div><div class='s' title='{tip}'>{sub}</div></div>"
+            f"<div class='kpi{' lead' if it.get('lead') else ''}'><div class='l'>{html.escape(it['label'])}</div>"
+            f"<div class='v'>{it['value']}</div>{d}{sub}{sp}</div>"
         )
-    st.markdown(f"<div class='readout'>{''.join(cells)}</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpis'>{''.join(cells)}</div>", unsafe_allow_html=True)
+
+
+HEADER = None  # placeholder for the page header, set by app.py before the page runs
+
+
+def header(title: str, summary: str) -> None:
+    """Page header (G7): title + one summary sentence with the key numbers in bold."""
+    target = HEADER if HEADER is not None else st
+    target.markdown(
+        f"<div class='hdr'><div class='title'>{html.escape(title)}</div><div class='sub'>{summary}</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def summary(text: str) -> None:
+    """Replace the page's static subtitle with a computed summary sentence (key numbers in <b>)."""
+    import menu as M
+
+    page = st.session_state.get("_page")
+    if page in M.BY_FILE:
+        header(M.BY_FILE[page].title, text)
 
 
 def section(title: str, lede: str = "") -> None:
@@ -32,6 +79,46 @@ def section(title: str, lede: str = "") -> None:
     same gap below the heading (Streamlit's markdown has a negative bottom margin)."""
     st.markdown(f"### {title}")
     st.markdown(f"<div class='lede'>{lede}</div>" if lede else "<div class='after-h'></div>", unsafe_allow_html=True)
+
+
+def chapter(kicker: str, title: str, summary: str = "", anchor: str = "") -> None:
+    """Chapter opener on the story page: small-caps label, serif title, one sentence."""
+    a = f" id='{anchor}'" if anchor else ""
+    st.markdown(
+        f"<div class='chapter anchor'{a}><div class='k'>{html.escape(kicker)}</div>"
+        f"<div class='t'>{html.escape(title)}</div>" + (f"<div class='s'>{summary}</div>" if summary else "") + "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def wwd(happens: str, matters: str, todo: str, honest: str = "") -> None:
+    """A finding in three rows: what happens, why it matters, what to do (the last ruled in amber, the
+    colour for "act on this"). ``honest`` adds a short caveat, e.g. that the finding rests on one event."""
+    caveat = f" <span class='honest'>{honest}</span>" if honest else ""
+    st.markdown(
+        "<div class='wwd'>"
+        f"<div class='k'>What happens</div><div>{happens}</div>"
+        f"<div class='k'>Why it matters</div><div>{matters}</div>"
+        f"<div class='k act-k'>What to do</div><div class='act'>{todo}{caveat}</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def source(text: str) -> None:
+    """Small source line under a chart (G5)."""
+    st.markdown(f"<div class='source'>{text}</div>", unsafe_allow_html=True)
+
+
+def next_link(current: str) -> None:
+    """'Next: ...' link to the following page in menu order (G8)."""
+    order = [p for pages in menu.GROUPS.values() for p in pages]
+    i = next((k for k, p in enumerate(order) if p.file == current), None)
+    if i is None or i + 1 >= len(order):
+        return
+    nxt = order[i + 1]
+    with st.container(key="next"):
+        st.page_link(nxt.path, label=f"Next: {nxt.title}  →", icon=f":material/{nxt.icon}:")
 
 
 def note(text: str) -> None:
@@ -99,7 +186,7 @@ def chart(fig, key: str | None = None, select: bool = False):
     if fig.layout.title.text:
         fig.update_layout(
             title=dict(
-                x=0.012, xanchor="left", xref="container", font=dict(size=13.5, color=T.INK, family=T.FONT, weight=600)
+                x=0.012, xanchor="left", xref="container", font=dict(size=15, color=T.INK, family=T.SERIF, weight=600)
             )
         )
     reserve_top(fig)
