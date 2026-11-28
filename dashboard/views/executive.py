@@ -51,7 +51,7 @@ ui.summary(
 hist_months = prev["Demand"].tolist()
 cards = [
     dict(
-        label=f"Forecast demand, {w.label()} – {w.label(w.end)}",
+        label=f"Forecast demand, next {w.months} months",  # one line, like the other cards; dates are in the summary
         value=CH.fmt(f_units) + "<small>units</small>",
         delta=(pct(f_units, prev["Demand"].sum()) + vs) if len(prev) else "",
         sub="P50: the middle forecast, as likely to be above as below",
@@ -74,7 +74,7 @@ if len(bt):
     e, en = wape(bt.truth, bt.pred), wape(bt.truth, bt.pred_seasonal_naive)
     cards.append(
         dict(
-            label="v2 backtest error (WAPE)",
+            label="Backtest error (WAPE)",
             value=f"{e:.1%}",
             delta=f"{(e - en) * 100:+.1f} pts vs repeating last year ({en:.1%})",
             sub=f"WAPE: the average miss as a share of demand, on past years replayed; bias <b>"
@@ -185,7 +185,8 @@ ui.section(
         if mover
         else ""
     ),
-    "Bars: average monthly units in the forecast window, the largest change in each panel in blue; ticks: the "
+    f"Bars: average monthly units in the forecast window; blue: a panel's largest change, where it is at least "
+    f"{CH.MOVER_MIN:.0%}; ticks: the "
     "last 12 months; the label is the change. Each panel has its own scale.",
 )
 ui.chart(CH.mix_change(h_last, f, dims))

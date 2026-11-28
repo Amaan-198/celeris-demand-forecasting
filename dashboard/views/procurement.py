@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -154,7 +155,10 @@ ui.table(
         "SKU_ID": st.column_config.TextColumn("SKU", pinned=True, width=80),
         "Product_Family": st.column_config.TextColumn("family", pinned=True, width=180),
         "total": st.column_config.NumberColumn("total", format="localized", pinned=True),
-        **{c: st.column_config.NumberColumn(c, format="localized") for c in piv.columns[3:]},
+        **{
+            c: st.column_config.NumberColumn(pd.Period(c, "M").strftime("%b %Y"), format="localized")
+            for c in piv.columns[3:]
+        },  # same month style as the chart; the CSV keeps YYYY-MM
     },
 )
 st.download_button("Download the full plan (CSV)", s.to_csv(index=False).encode(), "procurement_plan.csv", "text/csv")

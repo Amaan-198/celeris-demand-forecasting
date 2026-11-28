@@ -21,7 +21,7 @@ ui.summary(
 ui.kpis(
     [
         ("Series to review", f"{len(ex):,}", f"of {len(table):,} in this selection"),
-        ("Units at stake", f"{ex['at_stake'].sum():,.0f}", f"forecast vs run-rate, {w.months} months"),
+        ("Units at stake", CH.fmt(ex["at_stake"].sum()), f"forecast vs run-rate, {w.months} months"),
         ("Lost accounts", f"{int(table[EX.LOST].sum())}", "forecast set to zero"),
         ("Large moves", f"{int((table[EX.UP] | table[EX.DOWN]).sum())}", "forecast ±30% vs the last 12 months"),
     ]
@@ -71,11 +71,11 @@ ui.table(
         "at_stake": st.column_config.NumberColumn("units at stake", format="localized", width=95),
         "change": st.column_config.TextColumn("change", alignment="right", width=65),
         "run_rate": st.column_config.TextColumn(
-            "recent / month", alignment="right", help="average of the last 12 months", width=95
+            "recent / month", alignment="right", help="average of the last 12 months", width=110
         ),
-        "fc_month": st.column_config.NumberColumn("forecast / month", format="%.1f", width=105),
-        "tags": st.column_config.TextColumn("why", width=200),
-        "family": st.column_config.TextColumn(width=175),
+        "fc_month": st.column_config.NumberColumn("forecast / month", format="%.1f", width=120),
+        "tags": st.column_config.TextColumn("why", width=180),
+        "family": st.column_config.TextColumn(width=190),
     },
 )
 st.download_button("Download this list (CSV)", csv.to_csv(index=False).encode(), "planner_exceptions.csv", "text/csv")

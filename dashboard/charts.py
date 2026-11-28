@@ -174,7 +174,7 @@ def add_backtest_paths(
                 name="Backtest forecasts",
                 showlegend=i == 0,
                 line=dict(color=T.FORECAST, width=1.3, dash="dot"),
-                hovertemplate="%{y:,.0f}<extra>forecast made " + str(o) + "</extra>",
+                hovertemplate="%{y:,.0f}<extra>forecast made " + pd.Period(o, "M").strftime("%b %Y") + "</extra>",
             )
         )
 
@@ -521,6 +521,9 @@ def stockout_gap(s: pd.DataFrame, events: pd.DataFrame, height: int = 340) -> go
     return fig
 
 
+MOVER_MIN = 0.05  # smallest change in monthly demand that mix_change highlights
+
+
 def mix_change(hist: pd.DataFrame, fc: pd.DataFrame, dims: list[tuple[str, str, dict]]) -> go.Figure:
     """Forecast mix and how it moves: one small panel per dimension (family, region, ...). Bars are the
     average monthly forecast units of each category (forecast blue), the grey tick its average
@@ -537,7 +540,10 @@ def mix_change(hist: pd.DataFrame, fc: pd.DataFrame, dims: list[tuple[str, str, 
         d["share"] = d["fc"] / d["fc"].sum()
         names = [short.get(k, k) for k in d.index]
         text = ["new" if pd.isna(x) else "0%" if abs(x) < 0.005 else f"{x:+.0%}" for x in d["chg"]]
-        mover = d["chg"].abs().idxmax() if d["chg"].notna().any() else None  # the panel's biggest change (G4)
+        # the panel's biggest change, only when it is a real move (G4): +3% against +2% is noise
+        mover = d["chg"].abs().idxmax() if d["chg"].notna().any() else None
+        if mover is not None and abs(d.at[mover, "chg"]) < MOVER_MIN:
+            mover = None
         fig.add_trace(
             go.Bar(
                 x=d["fc"],
@@ -626,7 +632,7 @@ def pair_chart(
     when = f"{lead} month{'s' if lead != 1 else ''} earlier" if lead else "same month"
     for col, name, color in [
         ("demand", f"{family} demand", T.INK),
-        ("indicator", f"{ind}, {when}", T.FAMILY_COLORS[0]),
+        ("indicator", f"{ind}, {when}", T.INDICATOR),
     ]:
         fig.add_trace(
             go.Scatter(

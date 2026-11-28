@@ -16,6 +16,12 @@ f = D.apply(D.forecast())
 bt_all, metrics = D.backtest()
 bt = D.apply(bt_all)
 
+
+def pct0(x: float) -> str:
+    """A signed percentage that never prints '+0%' or '-0%'."""
+    return "about 0%" if abs(x) < 0.005 else f"{x:+.0%}"
+
+
 MODELS = {
     "pred": "Final: structural + LightGBM",
     "pred_structural": "Structural model",
@@ -44,7 +50,7 @@ if len(bt):
     wn = wape(bt.truth, bt.pred_seasonal_naive)
     loo = metrics.get("blend_weight_chosen_out_of_sample", {})
     ui.summary(
-        f"The v2 backtest misses by <b>{w:.1%} of demand (WAPE)</b>, against <b>{wn:.1%}</b> "
+        f"The backtest misses by <b>{w:.1%} of demand (WAPE)</b>, against <b>{wn:.1%}</b> "
         f"for seasonal naive (repeating last year). Bias is <b>{b:+.1%}</b>: "
         "the signed error, showing whether the forecast runs high or low."
     )
@@ -124,7 +130,10 @@ with c1:
         yaxis=dict(ticksuffix="  "),
     )
     ui.chart(fig)
-    ui.source("Source: pipeline backtest rows, scored against unconstrained demand; all methods share the same rows.")
+    ui.source(
+        "All methods are scored on the same backtest rows, against requested demand. Croston, SBA and TSB are "
+        "standard methods for intermittent demand; they smooth orders into a flat monthly rate."
+    )
 wt = D.model_card().get("model_info", {}).get("weights", {"structural": 0.7, "lgbm": 0.3})
 noise = D.discoveries()["noise_stats"]  # same measure as on What the data hides
 with c2:
@@ -231,7 +240,8 @@ with c2:
         st.markdown(
             "<div class='note' style='margin-bottom:1.6rem'>"
             + f"{MEA} opened in {opened} and was still ramping up at the early origins: bias "
-            f"{ob.iloc[0]:+.0%} from {ob.index[0]}, {ob.iloc[-1]:+.0%} from {ob.index[-1]}." + "</div>",
+            f"{pct0(ob.iloc[0])} in the forecast made in {pd.Period(ob.index[0], 'M'):%b %Y}, "
+            f"{pct0(ob.iloc[-1])} in the one made in {pd.Period(ob.index[-1], 'M'):%b %Y}." + "</div>",
             unsafe_allow_html=True,
         )
 d = by("h")
@@ -296,10 +306,15 @@ if len(mm):
     jan_year = int(d[:4]) + (d[5:] in ("11", "12"))
     pct = PRICE_INCREASE.get(jan_year, 0.0)
     big = pct >= D.model_card().get("prebuy_min_pct", 0.0) > 0 and d[5:] in ("11", "12", "01", "02")
-    worst_note = f" The largest single miss is {pd.Period(d, 'M'):%b %Y} ({miss:+.0%}, forecast made {o})" + (
-        f": customers pre-bought ahead of the {pct:g}% increase of January {jan_year}, which no earlier year showed."
-        if big
-        else "."
+    worst_note = (
+        f" The largest single miss is {pd.Period(d, 'M'):%b %Y} ({miss:+.0%}, "
+        f"forecast made in {pd.Period(o, 'M'):%b %Y})"
+        + (
+            f": customers pre-bought ahead of the {pct:g}% increase of January {jan_year}, "
+            "which no earlier year showed."
+            if big
+            else "."
+        )
     )
 ui.note(
     "Error barely grows with the horizon: demand is a stable level plus noise, so a well-estimated level "
@@ -367,7 +382,7 @@ def traces(o):
 def label(o):
     d = bt[bt["origin"] == o]
     return (
-        f"Forecast made in {o}: WAPE {wape(d.truth, d[model_col]):.1%}, "
+        f"Forecast made in {pd.Period(o, 'M'):%b %Y}: WAPE {wape(d.truth, d[model_col]):.1%}, "
         f"seasonal naive {wape(d.truth, d.pred_seasonal_naive):.1%}"
     )
 
@@ -453,7 +468,7 @@ fig.update_layout(
             tickcolor=T.AXIS,
             steps=[
                 dict(
-                    label=o,
+                    label=pd.Period(o, "M").strftime("%b %Y"),
                     method="animate",
                     args=[
                         [o],

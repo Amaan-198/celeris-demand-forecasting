@@ -131,7 +131,7 @@ else:
             fam,
             ind,
             lead,
-            f"{T.span(fam, T.INK)} and {T.span(short[ind], T.FAMILY_COLORS[0])} · lead {lead} months",
+            f"{T.span(fam, T.INK)} and {T.span(short[ind], T.INDICATOR)} · lead {lead} months",
         )
     )
     ui.source("Source: pipeline family index and macro indicators; period correlations are written on the chart.")
@@ -139,7 +139,7 @@ else:
 # ---------------------------------------------------------------- EV
 ui.section(
     f"{T.span('EV parts', T.EV)} move with the EV adoption index, {T.span('ICE parts', T.ICE)} against it",
-    "Monthly demand of EV and ICE parts relative to Universal parts (each series against its own average, so new "
+    "Monthly demand of EV and ICE parts relative to universal parts (each series against its own average, so new "
     "SKUs do not count as growth), plotted against the index for the same month. How this plays out over time and "
     "in the forecast window is on What the data hides.",
 )
@@ -159,7 +159,9 @@ with c1:
                 name=name,
                 marker=dict(size=7, color=colr, line=dict(color="white", width=0.8)),
                 customdata=evi["Date"],
-                hovertemplate="%{customdata}: index %{x:.1f}, demand %{y:.2f}× Universal<extra>" + name + "</extra>",
+                hovertemplate="%{customdata}: index %{x:.1f}, demand %{y:.2f}× universal parts<extra>"
+                + name
+                + "</extra>",
             )
         )
     fig.update_layout(
@@ -180,9 +182,9 @@ with c1:
             fig,
             last["EV_Adoption_Index"],
             last[col] / np.log(10),
-            f"{name} {np.exp(last[col]):.2f}× Universal",
+            f"{name} {np.exp(last[col]):.2f}× universal parts",
             ax=-28,
-            ay=-30,
+            ay=-30 if name == "EV" else 34,  # EV label above its cloud, ICE label below its cloud
             color=color,
         )
     ui.chart(fig)

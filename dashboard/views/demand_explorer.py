@@ -33,7 +33,9 @@ ui.kpis(
             value=CH.fmt(recent["Demand"].sum()) + "<small>units</small>",
             delta=f"{recent['Demand'].sum() / previous - 1:+.1%} vs the previous year" if previous else "",
             sub=f"{w.label(lo)} to {w.label(hi)}",
-            spark=ui.spark(recent_months["Demand"], [False] * max(len(recent_months) - 1, 0) + [True]),
+            spark=ui.spark(
+                recent_months["Demand"], [False] * max(len(recent_months) - 1, 0) + [True], color=T.HISTORY
+            ),  # history: the latest month in dark grey, not forecast blue
         ),
         (
             "Series with history",
@@ -90,7 +92,7 @@ fig = go.Figure(
         hovertemplate="<b>%{label}</b><br>%{value:,.0f} units<br>%{percentRoot:.1%} of total<extra></extra>",
     )
 )
-fig.update_layout(height=460, margin=dict(t=30, l=0, r=0, b=0))
+fig.update_layout(height=440, margin=dict(t=6, l=0, r=0, b=0))  # the path bar is the top line
 ui.chart(fig)
 ui.source("Source: reconstructed demand in the pipeline history, last 12 months; family colours stay fixed.")
 
@@ -188,7 +190,14 @@ if len(zm):
                     hovertemplate="%{x}: %{y:,} zero months<extra>" + c + "</extra>",
                 )
             )
-    fig.update_layout(barmode="stack", height=280, hovermode="closest", xaxis=dict(showspikes=False), bargap=0.35)
+    fig.update_layout(
+        barmode="stack",
+        height=280,
+        hovermode="closest",
+        xaxis=dict(showspikes=False),
+        yaxis=dict(tickformat="~s"),  # 4k, like the other axes
+        bargap=0.35,
+    )
     ui.chart(fig)
     ui.source(
         f"Source: pipeline panel and anomaly register; {len(zm):,} observed zero-order months "
@@ -245,9 +254,9 @@ ui.table(
     10,
     column_config={
         "SKU_ID": st.column_config.TextColumn("SKU", width=75),
-        "Region": st.column_config.TextColumn("region", width=130),
-        "Customer_Name": st.column_config.TextColumn("customer", width=150),
-        "Sales_Channel": st.column_config.TextColumn("channel", width=110),
+        "Region": st.column_config.TextColumn("region", width=150),
+        "Customer_Name": st.column_config.TextColumn("customer", width=185),
+        "Sales_Channel": st.column_config.TextColumn("channel", width=130),
         "Powertrain": st.column_config.TextColumn("powertrain", width=80),
         "cycle": st.column_config.TextColumn("ordering cycle", width=115),
         "sbc_class": st.column_config.TextColumn(
@@ -260,4 +269,9 @@ ui.table(
         "Lifecycle_Status": st.column_config.TextColumn("status", width=65),
         "Replaces_SKU": st.column_config.TextColumn("replaces", width=75),
     },
+)
+ui.note(
+    "One row per series. ADI: average months between orders (1 = every month). CV²: how much order sizes vary "
+    "(squared coefficient of variation). Demand class combines the two (Syntetos–Boylan): smooth, erratic, "
+    "intermittent or lumpy. Scroll sideways for launch, end of life and status; click a header to sort."
 )

@@ -18,7 +18,10 @@ ITEMS = {
         "Submission file: Date, SKU_ID, Region, Units_Sold_Forecast",
         lambda: D.apply(D.forecast())[["Date", "SKU_ID", "Region", "Units_Sold_Forecast"]],
     ),
-    "history_clean.csv": ("Clean history with unconstrained demand", lambda: D.apply(D.history())),
+    "history_clean.csv": (
+        "Clean history with requested demand (unconstrained by stockouts)",
+        lambda: D.apply(D.history()),
+    ),
     "anomaly_register.csv": ("Anomaly register", lambda: D.apply(D.register())),
     "backtest_rows.csv": ("Backtest forecasts and actuals, all methods", lambda: D.apply(D.backtest()[0])),
     "leadlag.csv": ("Macro lead/lag correlations", lambda: D.insights("leadlag.csv")),

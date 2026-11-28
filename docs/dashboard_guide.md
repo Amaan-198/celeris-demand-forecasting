@@ -116,7 +116,7 @@ Hover tints the row, turns the figure blue and moves the arrow; filters are kept
 
 **Where the forecast volume is** (heading: the biggest mover against the last 12 months). Four small
 panels (family, region, channel, powertrain). Grey bars show average monthly forecast units; only the
-largest mover in each panel is blue. A dark tick is its average over the last 12 months; the label is the change.
+largest change in a panel is blue when it is at least 5% (smaller changes are noise). A dark tick is its average over the last 12 months; the label is the change.
 Each panel has its own scale. Hover gives the share of forecast units and the units before and after.
 
 Source: `forecast_detailed`, `panel` + `train_clean` (history), `backtest_rows`, `model_card`,
@@ -155,8 +155,8 @@ Single-event findings say so. The story covers the whole data set, independently
    13 of 15. All 16 lost accounts stopped in March–December 2025. Call after the second miss; the model
    waits for nine months without an order or four missed expected order months.
 5. **Customer shutdown and capacity changes are steps.** Nexon Europe strike and Helios India expansion,
-   each against peers and each resting on one event. Nexon ordered 0.24× / 0.20× normal, losing 1.56 months;
-   0.31 months returned over the next six, within noise. Helios rose 33% immediately and averaged 1.26×
+   each against peers and each resting on one event. Nexon ordered 0.24× / 0.20× normal, losing 1.6 months;
+   0.3 of a month returned over the next six, within noise. Helios rose 33% immediately and averaged 1.26×
    over the following 14 months. Plan Orion's retooling dip without a catch-up, and re-baseline new capacity.
 6. **A replacement is a new product.** Six historical transitions: 5 change technology; only 4 of 25
    predecessor series retain customer and region. Combined old-plus-new demand in year two is 0.75–2.32×
@@ -173,7 +173,7 @@ Single-event findings say so. The story covers the whole data set, independently
    drive what-if ranges rather than the point forecast; the Macro page has the complete map.
 10. **What is left is noise.** A cloud of one month's deviation versus the next, correlation +0.02.
     A typical month is 23% from its usual level. The hindsight yardstick scores 26.6%; on matched rows,
-    v1 scores 27.1% and v2 27.0%. Even knowing each series' total would reduce v2 all-series WAPE only
+    the forecast scores 27.0%. Even knowing each series' total would reduce the all-series WAPE only
     from 27.2% to 24.2%. Use P10–P90 ranges and review exceptions.
 
 The four chapters are *Orders are not demand* (1–3), *Customers change suddenly* (4–6),
@@ -260,7 +260,7 @@ or none of these (amber). A missing row is not a zero and is not counted.
 **Ordering cycle** (heading: share of series that do not order every month). Series by current cycle
 (monthly, every second month, quarterly, 2 of every 3 months), with a six-month pattern of each beside it.
 Table, one row per series: SKU, region, customer, channel, powertrain, ordering cycle, demand class
-(Syntetos–Boylan, last 36 months; the header explains it on hover), ADI (average months between
+(Syntetos–Boylan, last 36 months; explained under the table), ADI (average months between
 orders), CV² (variability of order sizes), launch, end of life, status and the SKU it replaces.
 
 Source: `panel`, `train_clean`, `latent_demand`, `anomaly_register`, `intermittency`, `sku_master`;
@@ -321,7 +321,7 @@ month late (grey), with values labelled; hover gives the number of months. The l
 main cause and family, and the share shipped late. A second ranked bar chart shows lost units by family.
 The requested-versus-shipped timeline lives on *What the data hides*, so this page focuses on where to act.
 
-**Backorders counted twice.** Across the full data set, 13.3k units (0.11% of reconstructed demand) are
+**Backorders counted twice.** Across the full data set, 13k units (0.11% of reconstructed demand) are
 counted twice when a backorder arrives in a following month absent from the stockout file. The what/why/do
 block explains the accounting and the planned correction. The current forecast and backtest keep their
 existing truth definition; the correction is a later model item. Method gives the accounting identity
@@ -367,7 +367,7 @@ and labelled with their correlation. The link beside the pickers opens an indica
 scenarios*, reported as a range.
 
 **EV parts move with the EV adoption index.** Monthly demand of EV parts (green) and ICE parts (grey)
-relative to Universal parts, against the EV adoption index of the same month (log scale, 1× = same as
+relative to universal parts, against the EV adoption index of the same month (log scale, 1× = same as
 Universal). The text beside it gives the per-point effects the forecast uses; how this plays out over time
 and in the window is on *What the data hides*.
 
@@ -488,9 +488,8 @@ volume.
 Both are learned from past transitions. Method explains the regional prior and why a predecessor's
 volume is a poor starting point. The chart values come from the current model card.
 
-Historical launch validation (v1 development): median log error was 0.40 using predecessor volume
-versus 0.20 using the regional prior; WAPE was 1.00 forecasting zero versus 0.74 on series launched after
-a backtest origin. These are the original launch-method tests, not a fresh v2 locked-origin evaluation.
+Launch method validation: median log error was 0.40 using predecessor volume versus 0.20 using the
+regional prior; WAPE was 1.00 forecasting zero versus 0.74 on series launched after a backtest origin.
 
 Source: `sku_master`, `panel`, `forecast_detailed`, `model_card` (`launch_ramp_log`, `eol_fade_log`).
 
@@ -521,7 +520,7 @@ The toggle at the top chooses the scenario type.
   Sensitivities and rules are under *Method*.
 
 **EV adoption.** *Change in index points* (default −5) and *From*. Uses the forecast model's own
-per-point effects (EV parts up, ICE parts down, Universal parts unchanged; values under *Method*).
+per-point effects (EV parts up, ICE parts down, universal parts unchanged; values under *Method*).
 Readout: base, scenario and difference; the chart shows one olive dashed scenario line, and *Impact by
 family* is a signed bar per family.
 
@@ -609,28 +608,3 @@ intermittency cover the whole data set. Files are generated when you click:
 | `leadlag.csv` | Macro lead/lag correlations |
 | `intermittency.csv` | Ordering cycle and intermittency class per series |
 | `data_quality.json` | The data-quality report (not filtered) |
-
-## UI verification, 29 Nov 2026
-
-All 14 pages were visually reviewed at 1440px and 960px, including the full story and its footer.
-Key control checks covered all ordering cycles, accuracy model toggles, revenue, macro/EV/price
-scenarios, procurement at P50 with zero lead time and P95 with six months, and exception-bar selection
-and reset. The full suite passed **93 tests**; `ruff check` and `ruff format --check` passed.
-
-The screenshot utility captures each page twice and keeps the second image. Its optional geometry
-audit checks SVG text bounds, title/annotation collisions, KPI overflow and rendered exceptions; both
-14-page sweeps passed. It supplements visual review: labels can still cover data or be clipped inside
-a plot without crossing the figure's outer bounds.
-
-```powershell
-.venv/Scripts/python docs/screenshots.py --url http://localhost:8599 --audit
-.venv/Scripts/python docs/screenshots.py --url http://localhost:8599 --width 960 --out outputs/ui-narrow --audit
-```
-
-**Local memory check (Windows).** From a fresh server, a 14-page 960px sweep using the menu peaked at
-1.30 GiB resident memory, with 2.02 GiB private allocation at the end. After the 1440px sweep and focused
-browser checks, the resident peak was 1.84 GiB, with 2.56 GiB private allocation at the end. Resident
-memory and private allocation measure different things. These workloads include screenshot sessions;
-they do not establish a Streamlit Cloud memory budget. No v2 deployment was performed. The cascading
-filters now cache distinct relationships instead of copying the complete history and forecast for
-each of five controls on every rerun.

@@ -10,9 +10,11 @@ import menu
 import theme as T
 
 
-def spark(values, highlight: list[bool] | None = None, width: int = 180, height: int = 30) -> str:
-    """Tiny inline bar chart for a KPI card (G6): grey bars, the highlighted ones (e.g. the forecast
-    window) in the forecast blue."""
+def spark(
+    values, highlight: list[bool] | None = None, width: int = 180, height: int = 30, color: str = T.FORECAST_FILL
+) -> str:
+    """Tiny inline bar chart for a KPI card (G6): grey bars, the highlighted ones in ``color``: forecast blue
+    for forecast months (the default), a dark grey for the latest month of history."""
     import numpy as np
 
     v = np.asarray(values, dtype=float)
@@ -24,7 +26,7 @@ def spark(values, highlight: list[bool] | None = None, width: int = 180, height:
     w = width / len(v)
     bars = "".join(
         f"<rect x='{i * w + 0.5:.1f}' y='{height - h:.1f}' width='{max(w - 1, 0.6):.1f}' height='{h:.1f}' "
-        f"fill='{T.FORECAST_FILL if on else T.HISTORY_LIGHT}'/>"
+        f"fill='{color if on else T.HISTORY_LIGHT}'/>"
         for i, (x, on) in enumerate(zip(v, hl))
         for h in [max(height * x / top, 0.5)]
     )

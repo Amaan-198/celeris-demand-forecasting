@@ -267,18 +267,7 @@ with c2:  # the proof over all series: ridgeline of order size / average month b
             i,
             1,
         )
-        fig.add_vline(x=med, line=dict(color=T.FORECAST, width=1.4), row=i, col=1)
-        fig.add_annotation(
-            x=med,
-            y=1,
-            yref=f"y{'' if i == 1 else i} domain",
-            text=f"median {med:.1f}×",
-            showarrow=False,
-            xanchor="left",
-            xshift=4,
-            yanchor="top",
-            font=dict(size=11, color=T.FORECAST),
-        )
+        fig.add_vline(x=med, line=dict(color=T.INK, width=1.4), row=i, col=1)  # the median, named in the row label
         fig.add_annotation(  # row label in the left margin, beside its curve
             x=0,
             xref="paper",
@@ -289,7 +278,8 @@ with c2:  # the proof over all series: ridgeline of order size / average month b
             xanchor="right",
             yanchor="middle",
             align="right",
-            text=f"<b>{g} month{'s' if g > 1 else ''}</b> since the<br>last order ({lumps.at[g, 'share']:.0%})",
+            text=f"<b>{g} month{'s' if g > 1 else ''}</b> since the<br>last order ({lumps.at[g, 'share']:.0%}):<br>"
+            f"median <b>{med:.1f}×</b>",
             font=dict(size=11.5, color=T.INK2),
         )
     fig.update_yaxes(visible=False, rangemode="tozero")
@@ -357,7 +347,7 @@ with c2:
                     else ""
                     for x in np.expm1(v)
                 ],
-                textposition="top center",
+                textposition="middle right",  # beside the dot, clear of the zero line
                 textfont=dict(color=T.INK, size=11.5),
                 name=name,
                 hovertemplate="%{y}: %{x:+.1%} " + name + "<extra></extra>",
@@ -365,7 +355,7 @@ with c2:
         )
     fig.add_vline(x=0, line=dict(color=T.AXIS, width=1))
     fig.update_layout(
-        title=f"After a {T.span('stockout', T.RED)},<br>demand is back to {T.span('normal', T.HISTORY)}",
+        title=f"After a {T.span('stockout', T.RED)}, demand {T.span('recovers', T.HISTORY)}",
         height=320,
         hovermode="closest",
         showlegend=False,
@@ -373,7 +363,7 @@ with c2:
             tickvals=[-0.05, 0, 0.1],
             ticktext=["−5%", "0", "+10%"],
             tickangle=0,
-            range=[-0.08, 0.16],
+            range=[-0.08, 0.2],  # room for the labels right of the dots
             showspikes=False,
             title="demand against similar series",
         ),
@@ -441,11 +431,11 @@ for c, col in enumerate(["dec_vs_normal", "jan_vs_normal"], 1):
             x=sp[col],
             y=sp["channel"],
             mode="markers+text",
-            marker=dict(size=12, color=T.FORECAST),
+            marker=dict(size=12, color=T.INK),
             cliponaxis=False,
             text=[f"{v:.2f}×" for v in sp[col]],
             textposition="bottom center",
-            textfont=dict(color=T.FORECAST, size=11.5),
+            textfont=dict(color=T.INK, size=11.5),
             hovertemplate="%{y}, winter " + spike["winter"] + ": %{x:.2f}×<extra></extra>",
             showlegend=False,
         ),
@@ -469,7 +459,7 @@ fig.update_yaxes(
 for a in fig.layout.annotations:
     a.update(x=a.x - 0.25, xanchor="left", font=dict(size=12.5, color=T.INK, family=T.FONT))
 fig.update_layout(
-    title=f"In winter {T.span(spike['winter'], T.FORECAST)}, {' and '.join(buyers)} moved orders into December;"
+    title=f"In winter {T.span(spike['winter'], T.INK)}, {' and '.join(buyers)} moved orders into December;"
     f"<br>{' and '.join(others)} did not; {T.span('other winters', T.HISTORY)} show no comparable shift",
     height=330,
     hovermode="closest",
@@ -477,7 +467,7 @@ fig.update_layout(
 )
 ui.chart(fig)
 ui.source(
-    "Blue dots: the winter named in the headline; grey: comparison winters. "
+    "Dark dots: the winter named in the headline; grey: comparison winters. "
     "Hover any dot for its channel, winter and measured ratio."
 )
 effect(
@@ -560,7 +550,7 @@ with c2:
         )
     )
     fig.update_layout(
-        title="Share that never ordered again,<br>by months missed",
+        title="Never ordered again, by months missed",
         height=320,
         hovermode="closest",
         bargap=0.35,
@@ -859,19 +849,25 @@ with c1:
         # annotations on a log axis take log10 coordinates
         CH.end_label(fig, pd.to_datetime(dd["Date"].iloc[-1]), np.log10(last_), f"{name} {last_:.2f}×", color)
         CH.end_label(
-            fig, pd.to_datetime(dd["Date"].iloc[0]), np.log10(first), f"{first:.2f}×", color, xshift=-6, xanchor="right"
-        )
+            fig,
+            pd.to_datetime(dd["Date"].iloc[0]),
+            np.log10(first),
+            f"{first:.2f}×",
+            color,
+            xshift=0,
+            yshift=11 if colname == "ICE" else -11,
+        )  # start value just above the line's first point, inside the plot (not among the axis ticks)
     fcd = pd.to_datetime(evp.loc[evp["forecast"], "Date"])
     CH.add_projection_zone(fig, fcd, 2.2)
     CH.zone_to_back(fig)
     fig.update_layout(
-        title=f"{T.span('EV parts', T.EV)} up, {T.span('ICE parts', T.ICE)} down,<br>against universal parts",
+        title=f"{T.span('EV parts', T.EV)} up, {T.span('ICE parts', T.ICE)} down",  # one line, like its neighbour
         height=330,
         hovermode="x unified",
         margin=dict(r=110, l=50),
         yaxis=dict(
             type="log",
-            range=[np.log10(0.25), np.log10(2.2)],
+            range=[np.log10(0.2), np.log10(2.2)],
             tickvals=[0.25, 0.5, 1, 2],
             ticktext=["0.25×", "0.5×", "1×", "2×"],
         ),
@@ -884,6 +880,7 @@ with c1:
         ),
     )
     ui.chart(fig)
+    ui.source("Demand against parts that fit both (universal parts = 1×), each series against its own average.")
 with c2:
     m = D.macro()
     m = m[m["Date"] >= evp["Date"].min()]
@@ -917,7 +914,7 @@ with c2:
     ui.chart(fig)
 effect(
     "EV and ICE demand follow the index instead of compounding. Per-SKU trend lines, which keep extrapolating, "
-    "were tested in v1 and scored worse (WAPE 36–37%)."
+    "were tested and scored worse (WAPE 36–37%)."
 )
 ui.method(
     "Each series is compared with its own average (so launches of new SKUs do not count as growth), then EV and ICE "
@@ -947,8 +944,7 @@ if "pair" in E:
         fam,
         ind,
         E["pair_lead"],
-        f"For example: {T.span(fam + ' demand', T.INK)} and {T.span(ind_name, T.FAMILY_COLORS[0])}, together and then "
-        "apart",
+        f"For example: {T.span(fam + ' demand', T.INK)} and {T.span(ind_name, T.INDICATOR)}, together and then apart",
     )
     ui.chart(fig)
     ui.source(
@@ -1008,9 +1004,10 @@ with c1:
         text=f"correlation {ns['corr']:+.2f}",
         showarrow=False,
         font=dict(size=12, color=T.INK),
+        bgcolor=T.rgba(T.PAPER, 0.9),  # readable over the dots
     )
     fig.update_layout(
-        title="This month's surprise<br>says nothing about the next",
+        title="A surprise does not carry into the next month",
         height=380,
         hovermode="closest",
         xaxis={**axis, "title": "this month against its usual level"},

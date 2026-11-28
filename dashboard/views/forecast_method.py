@@ -64,7 +64,7 @@ ui.kpis(
     [
         (
             "Ordering cycle",
-            T.span(cycle.capitalize(), T.HISTORY),
+            cycle.capitalize(),
             "orders in " + ", ".join(order_months) if regime != "M" else "every month",
         ),
         (

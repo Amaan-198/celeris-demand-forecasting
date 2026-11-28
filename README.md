@@ -40,7 +40,7 @@ and what to do; technical detail sits in a Method box. Evidence is computed from
 2. **Customers change suddenly.** The 16 lost accounts stopped at full volume. When a monthly buyer missed two
    months in a row, it never ordered again in 13 of 44 cases; after three months, in 13 of 15. Call after the second miss, months before
    the model drops an account after nine months without an order (or four missed expected orders).
-   The Nexon Europe strike lost 1.56 months of demand; only 0.31 months came back in the next six, within
+   The Nexon Europe strike lost 1.6 months of demand; only 0.3 of a month came back in the next six, within
    normal noise. Helios India's added capacity lifted orders 33% immediately and averaged 1.26× since.
    Each rests on one event: plan shutdowns without catch-up and re-baseline added capacity at once.
    Successors are new products: 5 of 6 change technology; only 4 of 25 predecessor series keep the same
@@ -56,7 +56,7 @@ and what to do; technical detail sits in a Method box. Evidence is computed from
 
 Two accounting findings sit where a planner needs them: **Data health** shows all 380 unrecoverable
 ERP rows in Latin America Aftermarket and Export, March–May 2023 (missing, never zero). **Stockouts &
-lost sales** shows 13.3k backordered units counted twice, 0.11% of reconstructed demand; correcting this
+lost sales** shows 13k backordered units counted twice, 0.11% of reconstructed demand; correcting this
 is a later model item. The current forecast and backtest retain the same truth definition.
 
 ---

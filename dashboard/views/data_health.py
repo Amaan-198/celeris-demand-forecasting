@@ -57,7 +57,8 @@ ui.kpis(
             delta=f"{s['clean_train_rows'] - s['raw_train_rows']:+,} vs the delivered extract",
             sub=f"one per month × SKU × region; {raw['dup_record_ids']:,} reloaded duplicates dropped"
             + (
-                f", {s['raw_train_rows'] - s['clean_train_rows'] - raw['dup_record_ids']:,} rows without a usable key"
+                f", {s['raw_train_rows'] - s['clean_train_rows'] - raw['dup_record_ids']:,} rows whose region "
+                "could not be inferred"
                 if s["raw_train_rows"] - s["clean_train_rows"] > raw["dup_record_ids"]
                 else ""
             ),
@@ -197,7 +198,7 @@ ba = pd.DataFrame(
 )
 ui.section(
     f"Cleaning collapsed {T.span(f'{ba.raw.sum():,} raw labels', T.AMBER)} "
-    f"to {T.span(f'{ba.clean.sum():,} clean labels', T.INK)}",
+    f"to {T.span(f'{ba.clean.sum():,} clean labels', T.HISTORY)}",  # amber as delivered, grey clean, as above
     "Every extra value was a spelling, format or typo variant of a real one.",
 )
 c1, c2 = st.columns([2.2, 1], gap="large")
@@ -233,10 +234,10 @@ with c1:
             y=ba["field"],
             mode="markers+text",
             name="clean",
-            marker=dict(size=11, color=T.INK, line=dict(color="white", width=1.5)),
+            marker=dict(size=11, color=T.HISTORY, line=dict(color="white", width=1.5)),
             text=[f"{v:,}" for v in ba["clean"]],
             textposition="middle left",
-            textfont=dict(color=T.INK, size=11.5),
+            textfont=dict(color=T.INK2, size=11.5),
             hovertemplate="%{y}: %{x:,} distinct values after cleaning<extra></extra>",
         )
     )
@@ -249,14 +250,21 @@ with c1:
     )
     ui.chart(fig)
     ui.source("Source: raw extract profile and cleaned sales. Both ends are labelled; the axis is logarithmic.")
+# counts after removing reloaded duplicates, so they add up with the register and the table below
+miss = reg[reg["type"] == "units_missing"]["reason"].fillna("")
+n_unrec = int(miss.str.contains("not recoverable").sum())
+n_rec = len(miss) - n_unrec
+n_region = int((reg["reason"].fillna("") == "Region missing").sum())
+n_noregion = max(s["raw_train_rows"] - s["clean_train_rows"] - raw["dup_record_ids"], 0)  # dropped: no region
 with c2:
     st.markdown(
         f"""
 <div class='lede' style='margin-top:1.2rem'>
 <b>{raw["dup_record_ids"]:,}</b> rows were loaded twice; the latest load wins.<br><br>
-<b>{raw["units_missing"]:,}</b> rows had no units. Where revenue and price were known the units were
-recovered; otherwise the row is treated as <i>missing</i>, never as a zero order.<br><br>
-<b>{raw["columns"]["Region"]["missing"]:,}</b> rows had no region; it was inferred from the SKU and customer.
+<b>{n_rec + n_unrec:,}</b> rows had no units (blank or a "-" placeholder). {n_rec:,} were recovered as
+revenue ÷ list price; the other {n_unrec:,} stay <i>missing</i>, never a zero order.<br><br>
+<b>{n_region + n_noregion:,}</b> rows had no region: {n_region:,} were inferred from the SKU and customer
+{f"and {n_noregion:,} could not be placed" if n_noregion else ""}.
 </div>""",
         unsafe_allow_html=True,
     )
@@ -276,16 +284,15 @@ if len(missing):
         "Keep these units missing. The incident ends with the migration; do not project a recurring dip.",
         "One documented data incident.",
     )
+    erp = missing.pivot_table(index="Sales_Channel", columns="Date", values="rows", aggfunc="sum").fillna(0).astype(int)
+    erp.columns = [pd.Period(c, "M").strftime("%b %Y") for c in erp.columns]
+    erp["Total"] = erp.sum(axis=1)
     ui.text_table(
-        missing.pivot_table(index="Sales_Channel", columns="Date", values="rows", aggfunc="sum")
-        .fillna(0)
-        .astype(int)
-        .rename_axis("Channel")
-        .reset_index()
+        erp.rename_axis("Channel").reset_index(),
+        align={c: "right" for c in erp.columns},
+        widths={"Channel": "40%"},
     )
-    ui.source(
-        "Source: pipeline panel rows flagged units_missing; grouped across the full data set, independent of filters."
-    )
+    ui.source("Rows whose units were missing and could not be recovered; whole data set, independent of filters.")
     ui.method(
         "Rows present in the extract whose units cannot be recovered are counted here. Deleted rows are a "
         "separate issue and are excluded. The dates and scope match the ERP migration in the events calendar."
@@ -305,7 +312,7 @@ if len(gal):
         column_config={
             "error": st.column_config.TextColumn("error", width=280),
             "rows": st.column_config.ProgressColumn(
-                "rows", format="%d", min_value=0, max_value=int(gal["rows"].max()), width=120, color=T.STEEL
+                "rows", format="localized", min_value=0, max_value=int(gal["rows"].max()), width=120, color=T.STEEL
             ),
             "raw": st.column_config.TextColumn("raw extract", width=190),
             "clean": st.column_config.TextColumn("clean", width=250),
@@ -335,7 +342,7 @@ exp.dataframe(
         "issue": st.column_config.TextColumn("issue", width=330),
         "file": st.column_config.TextColumn("file", width=140),
         "rows": st.column_config.ProgressColumn(
-            "rows", format="%d", min_value=0, width=130, max_value=int(tab["rows"].max()), color=T.STEEL
+            "rows", format="localized", min_value=0, width=130, max_value=int(tab["rows"].max()), color=T.STEEL
         ),
         "action": st.column_config.TextColumn("action taken", width=400),
     },

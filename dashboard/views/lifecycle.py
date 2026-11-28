@@ -98,9 +98,9 @@ for sku_id, color, role, hh, ff in lines:
             end.iloc[-1],
             f"{sku_id} {CH.fmt(end.iloc[-1])}",
             color,
-            xanchor="right",
-            xshift=-4,
+            xshift=6,  # just after the line's last point, not on top of the line
             yshift=label_shift[sku_id],
+            bgcolor=T.rgba(T.PAPER, 0.9),
         )
     if len(ff):
         fig.add_trace(

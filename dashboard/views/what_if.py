@@ -63,7 +63,7 @@ if kind == "Economic indicator":
     how = (
         "The range comes from two estimates of each family's response, one from 2019–22 and one from 2023–26; "
         "neither is in the point forecast. A family at zero has no usable link in that period"
-        + (f": too weak (|r| below {SC.MIN_CORR}) for {weak_txt}" if weak_txt else "")
+        + (f": too weak (correlation below {SC.MIN_CORR}) for {weak_txt}" if weak_txt else "")
         + (f"; the wrong economic direction for {dropped_txt}" if dropped_txt else "")
         + "."
     )
@@ -81,7 +81,7 @@ elif kind == "EV adoption":
     coef = card.get("ev_coef_per_EVI_point", {})
     scen["scenario"] = SC.ev_log_effect(f, coef, shock, start)
     what = f"EV adoption index {shock:+.0f} points from {w.label(start)}"
-    how = "Uses the forecast model's own fitted EV effect; Universal parts do not respond."
+    how = "Uses the forecast model's own fitted EV effect; universal parts do not respond."
     method = (
         f"Effect per index point: EV parts {coef.get('EV', 0):+.1%}, ICE parts {coef.get('ICE', 0):+.1%}, "
         "fitted on latent monthly demand inside the structural model."
@@ -210,7 +210,12 @@ for i, n in enumerate(names):
     # A label beside the last affected month also works for a price timing shift that ends before the horizon.
     affected = a[(a[n] - a["P50"]).abs() > 1e-6]
     point = affected.iloc[-1] if len(affected) else last
-    label = ("Recent response" if i == 0 else "Earlier response") if len(names) == 2 else "Scenario"
+    # the same period names as the cards above ("if demand responds as in 2023–26")
+    label = (
+        (f"As in {RECENT.replace('-20', '–')}" if i == 0 else f"As in {EARLY.replace('-20', '–')}")
+        if len(names) == 2
+        else "Scenario"
+    )
     CH.end_label(
         fig,
         point["dt"],
@@ -235,7 +240,7 @@ fig.update_layout(
     height=380,
     showlegend=False,
     title=f"{T.span('Base', T.FORECAST)} and {T.span('scenario', T.SCENARIO)} · {what}",
-    xaxis=dict(type="date"),
+    xaxis=dict(type="date", range=[a["dt"].min() - pd.Timedelta(days=10), a["dt"].max() + pd.Timedelta(days=10)]),
     margin=dict(t=70, r=130),
 )
 ui.chart(fig)
@@ -303,8 +308,7 @@ else:
 if imp.abs().to_numpy().max() > 1e-12:
     ui.chart(fig)
     ui.source(
-        "Source: scenario totals by family. Filled dots use the recent-period response; "
-        "open dots use the earlier period."
+        "Source: scenario totals by family. Filled dots: demand responds as in 2023–26; open dots: as in 2019–22."
         if len(names) == 2
         else "Source: scenario totals by family; bars show the percentage change from the base forecast."
     )

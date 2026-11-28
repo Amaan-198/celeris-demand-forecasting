@@ -53,6 +53,7 @@ REGIONS = ["North America", "Europe", "Asia Pacific", "India", "Latin America", 
 CHANNELS = ["Direct OEM", "Tier-1 Distributor", "Aftermarket", "Export"]
 POWERTRAINS = ["Universal", "ICE", "EV"]
 EV, ICE = "#5E8C4A", HISTORY  # EV parts in green (the story), ICE parts grey
+INDICATOR = "#7C5E9B"  # an economic indicator against demand (ink): purple, never near the forecast blue
 COLOR = {
     **dict(zip(FAMILIES, FAMILY_COLORS)),
     **dict(zip(REGIONS, FAMILY_COLORS)),
@@ -146,6 +147,8 @@ pio.templates["celeris"] = go.layout.Template(
         hoverlabel=dict(bgcolor=SURFACE, font=dict(color=INK, family=FONT, size=12), bordercolor=RULE),
         hovermode="x unified",
         bargap=0.28,
+        # reference lines and bands sit behind the data and its labels unless a chart says otherwise
+        shapedefaults=dict(layer="below"),
     )
 )
 pio.templates.default = "celeris"
@@ -189,7 +192,7 @@ b, strong { font-weight: 600; }
 .lede { font-size: 0.95rem; color: %(ink2)s; margin: 0.15rem 0 0.8rem 0; line-height: 1.55; max-width: 50rem; }
 .lede b { color: %(ink)s; }
 .after-h { height: 0.35rem; }  /* heading without a lede: same gap below as with one */
-.note { font-size: 0.82rem; color: %(ink2)s; line-height: 1.5; margin: 0.15rem 0 0 0; max-width: 54rem; }
+.note { font-size: 0.82rem; color: %(ink2)s; line-height: 1.5; margin: 0.15rem 0 0.7rem 0; max-width: 54rem; }
 .source { font-size: 0.78rem; color: %(muted)s; margin: -0.2rem 0 0.4rem 0; }
 
 /* KPI cards (G6): label, value, change against a baseline, one context line, optional mini chart */
