@@ -199,7 +199,7 @@ b, strong { font-weight: 600; }
        display: flex; flex-direction: column; min-width: 0; }
 .kpi .l { font-size: 0.8rem; color: %(ink2)s; line-height: 1.3; }
 .kpi .v { font-size: 1.85rem; font-weight: 600; color: %(ink)s; line-height: 1.15; margin-top: 4px;
-          font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -0.01em; }
+          font-variant-numeric: tabular-nums; white-space: normal; letter-spacing: -0.01em; }
 .kpi .v small { font-size: 0.85rem; font-weight: 400; color: %(ink2)s; margin-left: 5px; letter-spacing: 0; }
 .kpi.lead .v { color: %(blue)s; }
 .kpi .d { font-size: 0.82rem; color: %(ink)s; margin-top: 3px; font-variant-numeric: tabular-nums; }
@@ -207,6 +207,8 @@ b, strong { font-weight: 600; }
 .kpi .s { font-size: 0.78rem; color: %(ink2)s; margin-top: 2px; line-height: 1.4; }
 .kpi .s b { color: %(ink)s; font-weight: 600; }
 .kpi .spark { margin-top: auto; padding-top: 8px; line-height: 0; }
+@media (max-width: 1100px) { .kpis:has(.kpi:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .kpis { grid-template-columns: 1fr !important; } }
 
 /* chapters and findings (What the data hides): small-caps chapter label, headline, three rows */
 .chapter { margin: 2.6rem 0 0 0; padding-top: 0.9rem; border-top: 2px solid %(ink)s; }

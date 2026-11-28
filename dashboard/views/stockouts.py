@@ -14,6 +14,9 @@ if s.empty:
     st.stop()
 
 req = s["Requested_Units"].sum() + s["Carried_In_Units"].sum()
+if req <= 0:
+    st.info("The selected stockout records have no requested or carried-in units, so there is no fill rate to report.")
+    st.stop()
 ui.summary(
     f"<b>{CH.fmt(s['Lost_Units'].sum())} units</b> were never shipped "
     f"across <b>{len(s):,} recorded stockout months</b>. "

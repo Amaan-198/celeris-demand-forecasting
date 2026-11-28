@@ -74,11 +74,11 @@ if len(bt):
     e, en = wape(bt.truth, bt.pred), wape(bt.truth, bt.pred_seasonal_naive)
     cards.append(
         dict(
-            label="Backtest error (WAPE)",
+            label="v2 backtest error (WAPE)",
             value=f"{e:.1%}",
             delta=f"{(e - en) * 100:+.1f} pts vs repeating last year ({en:.1%})",
             sub=f"WAPE: the average miss as a share of demand, on past years replayed; bias <b>"
-            f"{bias(bt.truth, bt.pred):+.1%}</b>",
+            f"{bias(bt.truth, bt.pred):+.1%}</b> (negative means the forecast runs low)",
         )
     )
 ui.kpis(cards)

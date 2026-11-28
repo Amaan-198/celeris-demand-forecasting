@@ -34,7 +34,7 @@ GROUPS: dict[str, list[Page]] = {
             False,
         ),
     ],
-    "History": [
+    "Read the history": [
         Page(
             "data_health",
             "Data health",
@@ -67,7 +67,7 @@ GROUPS: dict[str, list[Page]] = {
             False,
         ),
     ],
-    "Forecast": [
+    "Check the forecast": [
         Page(
             "forecast_method",
             "How the forecast works",
@@ -95,7 +95,7 @@ GROUPS: dict[str, list[Page]] = {
             "Move an indicator, the EV index or a price increase and see how the forecast responds.",
         ),
     ],
-    "Plan": [
+    "Make a plan": [
         Page(
             "procurement",
             "Procurement plan",

@@ -56,11 +56,15 @@ order_months = [
     if P.on_mask(regime, P.month_index(pd.Series([f"{w.last_actual[:4]}-{m:02d}"])))[0]
 ]
 level = ls[ls["Date"].between(lo, hi)]["latent"].mean()
+ui.summary(
+    f"<b>{sel[0]}, {sel[1]}</b> orders <b>{cycle}</b>. "
+    f"Its underlying demand averages <b>{level:,.0f} units a month</b>; the forecast restores its order cycle."
+)
 ui.kpis(
     [
         (
             "Ordering cycle",
-            cycle.capitalize(),
+            T.span(cycle.capitalize(), T.HISTORY),
             "orders in " + ", ".join(order_months) if regime != "M" else "every month",
         ),
         (
@@ -68,11 +72,12 @@ ui.kpis(
             f"{level:,.0f}<small>units / month</small>",
             f"average, {w.label(lo)} – {w.label(hi)}",
         ),
-        (
-            f"Forecast, {w.months} months",
-            f"{fs['P50'].sum():,.0f}<small>units</small>",
-            f"P10–P90 {fs['P10'].sum():,.0f} – {fs['P90'].sum():,.0f}",
-            True,
+        dict(
+            label=f"Forecast, {w.months} months",
+            value=f"{fs['P50'].sum():,.0f}<small>units</small>",
+            sub=f"P10–P90 {fs['P10'].sum():,.0f} – {fs['P90'].sum():,.0f}",
+            lead=True,
+            spark=ui.spark(fs["P50"], [True] * len(fs)),
         ),
         (
             "Backtest error for this series",
@@ -83,10 +88,15 @@ ui.kpis(
 )
 
 # ---------------------------------------------------------------- the three steps
+ui.section(
+    f"{T.span('Orders', T.HISTORY)} become monthly demand, then {T.span('forecast orders', T.FORECAST)}",
+    f"The {w.months}-month forecast totals {fs['P50'].sum():,.0f} units. "
+    "Grey is observed history; blue is the forecast, with ranges on each order month.",
+)
 x0 = pd.Timestamp(w.shift(-36))
 sd, ld, fd = (pd.to_datetime(d["Date"]) for d in (s, ls, fs))
 s, ls, sd, ld = s[sd >= x0], ls[ld >= x0], sd[sd >= x0], ld[ld >= x0]
-top = max(s["Demand"].max(), fs["P90"].max()) * 1.1
+top = max(s["Demand"].max(), fs["P90"].max()) * 1.25  # headroom for labels above the whiskers
 on = (fs["Units_Sold_Forecast"] > 0).to_numpy()  # months with a submitted order (rounded) get a bar
 fo = fs[on]
 fig = make_subplots(
@@ -179,7 +189,44 @@ CH.zone_to_back(fig)
 fig.update_annotations(selector=dict(text="1  Orders as recorded"), x=0, xanchor="left")
 for a in fig.layout.annotations:
     if a.text and a.text[0] in "123":
-        a.update(x=0, xanchor="left", font=dict(size=13, color=T.INK, family=T.FONT, weight=600))
+        a.update(x=0, xanchor="left", font=dict(size=14, color=T.INK, family=T.SERIF, weight=600))
+example = s[s["Demand"] > 0].iloc[-1]  # the space after the last actual is empty in this panel
+CH.callout(
+    fig,
+    pd.Timestamp(example["Date"]),
+    example["Demand"],
+    "One order covers the gap<br>since the previous order"
+    if regime != "M"
+    else "Monthly buyer: one order<br>covers one month",
+    ax=28,
+    ay=-28,
+    row=1,
+    col=1,
+)
+CH.end_label(
+    fig,
+    fd.iloc[-1],
+    fs["latent_demand"].iloc[-1],
+    f"{fs['latent_demand'].iloc[-1]:,.0f} / month",
+    T.FORECAST,
+    row=2,
+    col=1,
+    xanchor="right",
+    xshift=-4,
+    yshift=16,
+)
+if len(fo):
+    peak_order = fo.loc[fo["P90"].idxmax()]
+    CH.callout(
+        fig,
+        pd.Timestamp(peak_order["Date"]),
+        peak_order["P90"],
+        "One planned order with P10–P90",
+        ax=-20,
+        ay=-16,
+        row=3,
+        col=1,
+    )
 fig.update_yaxes(rangemode="tozero", range=[0, top], nticks=4)
 fig.update_xaxes(
     type="date",
@@ -190,6 +237,7 @@ fig.update_xaxes(
 )
 fig.update_layout(height=720, barmode="overlay", bargap=0.25, hovermode="closest", margin=dict(t=36, l=14, r=16, b=30))
 ui.chart(fig)
+ui.source("Source: pipeline history, reconstructed latent demand and detailed forecast for the selected series.")
 
 # ---------------------------------------------------------------- what moves this forecast
 facts = []
@@ -246,4 +294,4 @@ if wt:
         "rule applies, the structural forecast is used alone."
     )
 ui.section("What shapes this forecast")
-st.markdown("".join(f"<div class='lede'>{t}</div>" for t in facts), unsafe_allow_html=True)
+ui.method(*facts)

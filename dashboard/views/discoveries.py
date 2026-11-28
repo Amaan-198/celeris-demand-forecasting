@@ -93,8 +93,8 @@ def period_text(a: str, b: str) -> str:
 # chapters: (anchor, kicker, title, summary, [(anchor, headline)])
 F = {
     "lumps": "Orders arrive in lumps; the demand behind them is steady",
-    "stockouts": f"Stockouts hid {lost_units / asked:.0%} of what customers asked for, and cost nothing beyond the "
-    "units lost",
+    "stockouts": f"Stockouts hid {lost_units / asked:.0%} of what customers asked for; "
+    "no lasting demand drop is visible",
     "prebuy": "Before a large price increase, distributors buy early in December and less in January",
     "losses": "Accounts are lost suddenly, at full volume; two missed months are the warning",
     "events": "A customer's shutdown is demand lost, and its new capacity is demand gained at once",
@@ -223,8 +223,8 @@ with c1:  # one real quarterly buyer
         fig,
         pd.Timestamp(typical["Date"]),
         typical["Demand"],
-        f"a typical order ≈ {orders['Demand'].median() / avg:.1f} months of demand",
-        ax=-20,
+        f"a typical order<br>≈ {orders['Demand'].median() / avg:.1f} months of demand",
+        ax=20,
         ay=-30,
     )
     fig.update_layout(
@@ -233,7 +233,14 @@ with c1:  # one real quarterly buyer
         hovermode="closest",
         showlegend=False,
         bargap=0.35,
-        xaxis=dict(type="date", showspikes=False),
+        xaxis=dict(
+            type="date",
+            showspikes=False,
+            range=[
+                pd.Timestamp(s["Date"].min()) - pd.Timedelta(days=15),
+                pd.Timestamp(s["Date"].max()) + pd.Timedelta(days=15),
+            ],
+        ),
         yaxis=dict(rangemode="tozero"),
     )
     ui.chart(fig)
@@ -318,10 +325,10 @@ ui.wwd(
     f"{ev_cal.loc[ev_cal['Event_Type'] == 'Supply Constraint', 'Scope_Value'].iloc[0]} allocation. "
     f"The stockout file is incomplete: {suspected} more months show the same shortfall and catch-up. "
     f"Customers kept asking for the full amount during a stockout and came back at their normal level afterwards.",
-    "Sales records alone understate demand exactly when supply was tight. But a stockout does not damage the "
-    "account: it costs the units that were not shipped, and nothing more.",
+    "Sales records alone understate demand exactly when supply was tight. These isolated episodes show "
+    "no lasting demand drop after the delayed backorders arrive.",
     "Forecast from what customers requested, not from what was shipped. Value safety stock by the units a "
-    "stockout loses, without a penalty for lost goodwill.",
+    "stockout loses; these data show no lasting account damage to add to that cost.",
 )
 c1, c2 = st.columns([1.55, 1], gap="large")
 with c1:
@@ -344,7 +351,10 @@ with c2:
                 mode="markers+text",
                 marker=dict(size=11, color=color),
                 text=[
-                    (f"{x:+.0%}" if abs(x) >= 0.05 else f"{x:+.1%}") if kind == "stockout" else "" for x in np.expm1(v)
+                    (f"about {round(x * 100, -1):+.0f}%" if abs(x) >= 0.05 else f"{x:+.1%}")
+                    if kind == "stockout"
+                    else ""
+                    for x in np.expm1(v)
                 ],
                 textposition="top center",
                 textfont=dict(color=T.INK, size=11.5),
@@ -372,7 +382,8 @@ ui.method(
     "months either side). Demand (requested units during the stockout) is compared with the series' own median "
     "of the 12 months before, minus the same for the other series of its product family and region in the same "
     f"months. Grey dots: the same measure on {int(wo['episodes']):,} random months without a stockout. The next "
-    "month runs high because back-ordered units are shipped then and counted again (see Stockouts & lost sales)."
+    "month runs high because back-ordered units are shipped then and counted again (see Stockouts & lost sales). "
+    "The larger change is rounded to one significant figure in the label; hover gives the precise value."
 )
 
 # ---------------------------------------------------------------- 3 pre-buying
@@ -466,7 +477,8 @@ ui.method(
     "January against the October–November average. A normal December is the median of the channel's other "
     f"winters. All monthly buyers together: December {spike['dec']:.2f}× and January {spike['jan']:.2f}× the autumn "
     f"in {spike['winter']}, against {normal['dec'].median():.2f}× and {normal['jan'].median():.2f}× in a normal "
-    "winter: the distributors' swing, diluted by the channels that did not move."
+    "winter: the distributors' swing, diluted by the channels that did not move. The current model uses this "
+    "pooled effect, not separate channel effects; neither announced window increase reaches its threshold."
 )
 
 # =============================================================== chapter 2: customers change suddenly
@@ -495,13 +507,13 @@ with c1:
         go.Bar(
             x=lp["rel"],
             y=lp["index"],
-            marker=dict(color=[T.HISTORY_LIGHT if r <= 0 else T.RED for r in lp["rel"]]),
+            marker=dict(color=[T.HISTORY_LIGHT if r <= 0 else T.AMBER for r in lp["rel"]]),
             hovertemplate="%{x} months from the final order: %{y:.2f}× a month the year before<extra></extra>",
         )
     )
     fig.add_hline(y=1, line=dict(color=T.AXIS, width=1, dash="dot"))
     CH.callout(fig, 0, float(lp.loc[lp["rel"] == 0, "index"].iloc[0]), "final order, at full volume", ax=-30, ay=-40)
-    fig.add_annotation(x=3.5, y=0.08, text="then nothing", showarrow=False, font=dict(size=11.5, color=T.RED))
+    fig.add_annotation(x=3.5, y=0.08, text="then nothing", showarrow=False, font=dict(size=11.5, color=T.AMBER))
     fig.update_layout(
         title="The lost accounts ordered at full volume until they stopped",
         height=320,
@@ -880,13 +892,15 @@ with c2:
         height=330,
         showlegend=False,
         yaxis=dict(range=[0, 110]),
-        xaxis=dict(type="date"),
+        xaxis=dict(
+            type="date", range=[dates.min() - pd.DateOffset(months=1), pd.Timestamp(w.end) + pd.DateOffset(months=1)]
+        ),
         margin=dict(r=40),
     )
     ui.chart(fig)
 effect(
     "EV and ICE demand follow the index instead of compounding. Per-SKU trend lines, which keep extrapolating, "
-    "were tested and scored worse (backtest error 36–37%)."
+    "were tested and scored worse (historical experiment results are recorded in the README)."
 )
 ui.method(
     "Each series is compared with its own average (so launches of new SKUs do not count as growth), then EV and ICE "

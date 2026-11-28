@@ -19,6 +19,9 @@ f = D.apply(D.forecast())
 if f.empty:
     st.info("No forecast for this selection. Clear a filter to see more series.")
     st.stop()
+if f["P50"].sum() <= 0:
+    st.info("The selected series have zero forecast demand, so there are no procurement releases to plan.")
+    st.stop()
 w = D.window()
 c1, c2, _ = st.columns([1.2, 1.2, 1], gap="large")
 level = c1.select_slider(
@@ -32,13 +35,19 @@ lead = c2.slider("Supplier lead time (months)", 0, 6, 2)
 
 q = ratio_quantiles(D.version("backtest_rows"))
 s = PR.plan(f, q, level, lead)
+ui.summary(
+    f"Plan <b>{CH.fmt(s['plan'].sum())} units</b> to <b>P{int(level * 100)}</b>, "
+    f"including <b>{CH.fmt(s['buffer'].sum())}</b> above expected demand. "
+    f"Release orders <b>{lead} months</b> before delivery and expedite the overdue releases."
+)
 ui.kpis(
     [
-        (
-            f"Planned units, {w.months} months",
-            CH.fmt(s["plan"].sum()) + "<small>units</small>",
-            f"to P{int(level * 100)}",
-            True,
+        dict(
+            label=f"Planned units, {w.months} months",
+            value=CH.fmt(s["plan"].sum()) + "<small>units</small>",
+            delta=f"{s['plan'].sum() / s['P50'].sum() - 1:+.1%} vs expected demand",
+            sub=f"to P{int(level * 100)}",
+            lead=True,
         ),
         (
             "Buffer above expected demand",
@@ -60,6 +69,11 @@ if r_total is not None:
 
 m = s.groupby("release")[["P50", "buffer"]].sum().reset_index()
 late = (m["release"] < w.start).to_numpy()
+ui.section(
+    f"{int(late.sum())} release months are overdue at the planning date",
+    f"{T.span('Expected demand', T.FORECAST)} plus a light-blue buffer to P{int(level * 100)}; "
+    "amber frames mark orders to expedite.",
+)
 fig = go.Figure()
 fig.add_trace(
     go.Bar(
@@ -91,14 +105,14 @@ for i in np.flatnonzero(late):  # amber frame = late release, expedite
         layer="above",
     )
 if late.any():
-    fig.add_annotation(
+    CH.callout(
+        fig,
         x=(late.sum() - 1) / 2,
         y=(m["P50"] + m["buffer"])[late].max(),
-        yshift=6,
-        text="Overdue",
-        showarrow=False,
-        yanchor="bottom",
-        font=dict(size=11.5, color=T.INK),
+        text="Overdue: expedite these releases",
+        ax=20,
+        ay=-35,
+        color=T.AMBER,
     )
 fig.update_layout(
     barmode="stack",
@@ -106,9 +120,11 @@ fig.update_layout(
     title=f"Purchase releases by month ({lead} months before delivery)",
     xaxis=dict(type="category", showspikes=False),
     legend=dict(traceorder="normal"),
+    showlegend=False,
     bargap=0.2,
 )
 ui.chart(fig)
+ui.source("Source: procurement plan from detailed P50 and SKU-level backtest errors; dates are release months.")
 if late.any():
     n_late = int(late.sum())
     ui.note(

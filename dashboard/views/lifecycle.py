@@ -24,6 +24,10 @@ fut = pairs[pairs["future"]]
 new_units = f[f["SKU_ID"].isin(fut["SKU_ID"])]["P50"].sum()
 eol_skus = sk[sk["EOL_Date"].between(w.start, w.end)]["SKU_ID"]
 mature = int(np.argmax(ramp > 0.95)) if (ramp > 0.95).any() else len(ramp)
+ui.summary(
+    f"<b>{len(fut)} launches</b> and <b>{len(eol_skus)} end-of-life SKUs</b> fall in the forecast window. "
+    "Plan successors as new products: the predecessor's customer mix and volume are poor starting points."
+)
 
 ui.kpis(
     [
@@ -43,17 +47,21 @@ ui.kpis(
     ]
 )
 
-ui.section("Predecessors fade before end of life while successors ramp up")
 lab = {
     i: f"{r.Replaces_SKU} → {r.SKU_ID}" + ("" if r.future else f" (launched {r.Launch_Date})")
     for i, r in enumerate(pairs.itertuples())
 }
 i = st.selectbox("Transition", list(lab), format_func=lab.get)
 r = pairs.iloc[i]
+OLD, NEW = T.HISTORY, T.FORECAST
+ui.section(
+    f"{T.span(r.Replaces_SKU, OLD)} hands over to {T.span(r.SKU_ID, NEW)}",
+    f"Launch: {pd.Period(r.Launch_Date, 'M'):%b %Y}. "
+    "Solid lines are observed demand; dashed lines are forecasts, summed across regions.",
+)
 fig = go.Figure()
 top = 0
 lines = []
-OLD, NEW = T.SERIES[1], T.SERIES[2]  # predecessor / successor, same on every chart below
 for sku_id, color, role in [(r.Replaces_SKU, OLD, "predecessor"), (r.SKU_ID, NEW, "successor")]:
     hh = h[h["SKU_ID"] == sku_id].groupby("Date")["Demand"].sum()
     ff = f[f["SKU_ID"] == sku_id].groupby("Date")["P50"].sum()
@@ -79,6 +87,18 @@ for sku_id, color, role, hh, ff in lines:
                 line=dict(color=color, width=2),
                 hovertemplate="%{y:,.0f}<extra>" + sku_id + "</extra>",
             )
+        )
+    end = ff if len(ff) else hh
+    if len(end):
+        CH.end_label(
+            fig,
+            pd.Timestamp(end.index[-1]),
+            end.iloc[-1],
+            f"{sku_id} {CH.fmt(end.iloc[-1])}",
+            color,
+            xanchor="right",
+            xshift=-4,
+            yshift=-14 if role == "predecessor" else 14,
         )
     if len(ff):
         fig.add_trace(
@@ -122,6 +142,7 @@ for i, (x, t) in enumerate(marks):  # the earlier label sits left of its line, t
     )
 fig.update_layout(
     height=400,
+    showlegend=False,
     title="Units per month, all regions",
     yaxis=dict(rangemode="tozero"),
     margin=dict(r=90),  # room for the later event label, right of its line near the end of the window
@@ -133,6 +154,7 @@ fig.update_layout(
     ),
 )
 ui.chart(fig)
+ui.source("Source: SKU master, pipeline demand and detailed forecast. Vertical labels mark launch and end of life.")
 ui.note(
     "A launch without history starts from the usual launch level in its region, not from its predecessor's "
     "volume: successors are sold to different customers, and in testing the regional level gave half the error."
@@ -163,6 +185,7 @@ with c1:
         yaxis=dict(tickformat=".0%", range=[0, 1.1]),
     )
     ui.chart(fig)
+    ui.source(f"Source: model card launch ramp; month 0 starts at {ramp[0]:.0%} of the mature level.")
 with c2:
     fig = go.Figure(
         go.Bar(
@@ -181,10 +204,10 @@ with c2:
         yaxis=dict(tickformat=".0%", range=[0, 1.1]),
     )
     ui.chart(fig)
+    ui.source(f"Source: model card phase-out; the end-of-life month retains {fade[0]:.0%}, then demand is zero.")
 ui.method(
     "A launch has no history, so its mature level is the typical mature level of recent launches in the same "
     "region, scaled by the learned ramp. The predecessor's volume is a poor guide, because successors are sold "
-    "to different customers and partly in different regions (median log error 0.40 against 0.20 for the "
-    "regional prior). Tested on every series that started after a backtest origin, WAPE fell from 1.00 "
-    "(forecasting zero) to 0.74."
+    "to different customers and partly in different regions. Launch and phase-out shapes are fitted from "
+    "historical transitions. All effects shown above come from the current model card."
 )

@@ -87,3 +87,16 @@ def test_accuracy_model_toggle():
     for opt in at.segmented_control[0].options:
         at.segmented_control[0].set_value(opt).run()
         assert not at.exception, (opt, [e.value for e in at.exception])
+
+
+def test_zero_forecast_planning_pages():
+    """A lost account still has forecast rows, but a zero base cannot support percentage comparisons."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "dashboard" / "app.py"), default_timeout=300)
+    at.session_state["f_SKU_ID"] = ["BSS-034"]
+    at.session_state["f_Region"] = ["North America"]
+    for page in ("views/what_if.py", "views/procurement.py"):
+        at.switch_page(page).run()
+        assert not at.exception, [e.value for e in at.exception]
+        assert any("zero forecast demand" in box.value for box in at.info)

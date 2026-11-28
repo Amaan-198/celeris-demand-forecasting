@@ -1,6 +1,7 @@
 import streamlit as st
 
 import data as D
+import ui
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
@@ -23,10 +24,13 @@ ITEMS = {
     "leadlag.csv": ("Macro lead/lag correlations", lambda: D.insights("leadlag.csv")),
     "intermittency.csv": ("Ordering cycle and intermittency class per series", lambda: D.insights("intermittency.csv")),
 }
+ui.summary(
+    f"<b>{len(ITEMS)} CSV extracts</b> and the data-quality report make the planning evidence available for review. "
+    "Forecast and history extracts follow the filters; macro correlations and intermittency cover the full data set."
+)
 
 st.markdown(
-    f"<div class='lede'>Extracts follow the filters above ({D.filter_caption()}). Files are "
-    "generated when you click.</div>",
+    f"<div class='lede'>Selection: {D.filter_caption()}. Files are generated when you click.</div>",
     unsafe_allow_html=True,
 )
 filt = tuple((k, tuple(v)) for k, v in D.active_filters().items())

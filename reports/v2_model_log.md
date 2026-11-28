@@ -144,54 +144,53 @@ is still 0.3 (0.2704; 0.2 → 0.2708, 0.4 → 0.2706).
 
 ## Findings, ranked (v2 investigation, 2026-11-29)
 
-Ranking = surprise × strength of evidence × the planner decision it changes. "New" = not among v1's seven.
-The numbered candidate list further down keeps the first-pass evidence.
+Ranking = surprise × strength of evidence × the planner decision it changes. Evidence below is the
+recomputed dashboard measure from `analysis/customers.py` (29 Nov 2026), superseding the exploratory
+baselines. Historical experiment results above retain their own stated protocol and are not dashboard scores.
 
-| # | Finding | Evidence (short) | Planner decision | New? |
-|---|---|---|---|---|
-| 1 | **Accounts are lost suddenly, at full volume, and two missed orders are the warning.** | 16 lost accounts ordered at 0.985× their previous-year level in their last 12 months and 1.04× in their last 3, then stopped. Monthly buyer, k missed months in a row → gone for good: k=1 0.3% (5,295 runs), k=2 **30%** (46), k=3 **88%** (16), k=4 100%. All 16 losses happened in Mar-Dec 2025, none before. | Do not watch volume trends for churn; call the customer after the second missed month. | Yes |
-| 2 | **Pre-buying is a December timing shift by distributors only.** | Before the 9% increase: Tier-1 Distributor +0.34 log in Dec 2022, −0.23 Jan, −0.17 Feb (vs Direct OEM, same month of neighbouring years); Aftermarket +0.23 / −0.28 / −0.18; Export and Direct OEM none. No reaction in the announcement month (Nov 2022: −0.03 / −0.15). The 3.7-5% increases (Dec 2021, 2023, 2024) show no comparable swing in any channel (Tier-1 and Aftermarket December within −0.08..+0.07). | Next large increase: expect distributor December orders ~+40%, repaid in Jan-Feb; no net demand change, no reaction to the announcement itself. | Partly (v1 had the ≥6% threshold, not who/when) |
-| 3 | **A customer shutdown is lost demand, not deferred.** | Nexon strike (Europe, Oct-Nov 2023): demand 0.23× and 0.19× of normal vs other European customers (1.6 months lost); the next 6 months made up +0.07 months. | Orion retooling (Jul-Aug 2027): plan the dip, plan **no** catch-up in Sep-Oct (as the model does). | Yes |
-| 4 | **A "replacement" SKU is a new product, not a relabel.** | 5 of 6 historical successors change technology (ICE → EV/universal). Of 25 predecessor region series only 4 continue in the same region with the same customer; successor regions/customers differ. Combined old + new demand one year after launch ranges 0.65×-1.96× of the predecessor. Handover is fast: the old SKU stops 2-3 months after the launch. | Do not copy the predecessor's regional split or volume to the successors in the window (PTC-029, PMP-020, THM-012); plan them as launches. | Yes |
-| 5 | **The calendar misses regional seasons, and the forecast inherits the miss.** | Raw orders vs other regions, every year 2021-2025: Asia Pacific October −0.09..−0.15 (Golden Week period), India June −0.05..−0.11 (monsoon), India October +0.04..+0.08 (festive season), Latin America Jan −0.05..−0.09. v2 backtest bias by region × month (vs the region's overall bias): Asia Pacific Oct **+8.9%**, India Apr-Aug +5..+8%, India Oct **−7.6%**, Latin America Jan-Feb +6..+7%, MEA Jun-Aug +7..+9%. | Adjust Asia Pacific October and India monsoon / festive months; a v3 model item (region-month seasonality). | Mostly (v1 had LatAm December) |
-| 6 | **A stockout costs the lost units and nothing more.** | 364 isolated stockout episodes (monthly buyers): requested demand during the stockout +0.006 vs peers (customers keep asking for the full amount); months 1-3 after −0.004 (placebo +0.016), months 4-7 +0.05 (placebo +0.03); same at low, mid and high fill rates. | Value safety stock by the lost units only; no lasting account damage to price in. | Yes |
-| 7 | **Every unrecoverable row is one data incident.** | All 380 rows with missing, unrecoverable units are Latin America Aftermarket (83/month) and Export (45/month) in Mar-May 2023, the "ERP migration" months; nothing else is affected. | Treat as missing (not zero); the gap is closed and does not recur. | Yes |
-| 8 | **Capacity added at a customer shows up at once.** | Helios Auto Parts India second line (from 2025-09): +33% in the first month, 1.26× on average since (vs 1.00 the year before), vs other Indian customers. | Step change, no ramp: re-baseline immediately. | Yes |
-| 9 | **The stockout file double-counts backorders.** | Requested + Carried-in = Shipped + Backordered + Lost exactly (5,830 rows); Carried-in(t+1) = Backordered(t) in all 3,108 consecutive cases; when t+1 is not listed its orders include the backorder (excess 11,082 vs 10,240 backordered, monthly buyers). Requested(t) + y(t+1) therefore counts 13,439 units twice (0.11% of demand). | Data-prep fix for v3: subtract the previous backorder from the next unlisted month. | Yes |
-| 10 | **Why the remaining error is hard to reduce** (supports v1's noise floor). | Level error not predictable from history (all correlations < 0.11); series levels idiosyncratic (residual var 0.134 after SKU+region+customer+channel vs noise 0.003); SKU paths share macro factors in hindsight (PCA: EV 31%, auto production/utilisation 7.7%, fuel 4.9%) but per-SKU or common macro responses do not forecast; 42 random one-off cycle switches = 1.2% of error. | Accuracy claims stay modest; planners should use ranges. | Extends v1 #6, #7 |
+| # | Finding | Evidence | Planner decision |
+|---|---|---|---|
+| 1 | Accounts are lost suddenly, at full volume; two missed months are the warning. | 16 losses, March–December 2025. Last-year orders 1.02× prior year; last three months 0.95×. Monthly buyers: after 2 missed months 13 of 44 never returned; after 3, 13 of 15. | Call after the second miss. The model waits for 9 months without an order or 4 missed expected orders; all 16 meet the 9-month rule, only 7 the missed-orders rule. |
+| 2 | Pre-buying is a December timing shift by distributors, observed once. | Before the 9% January 2023 increase: Tier-1 Distributor December 1.42× normal / January 0.68×; Aftermarket 1.44× / 0.70×. Direct OEM 0.97× and Export 0.99× in December. Other winters 0.96–1.15×. Baseline: each winter's October–November, then the channel's other winters. | Plan roughly 40% extra December orders only for a large increase, offset in January; no new annual demand. The announced 4.5% / 4.0% window increases imply no pre-buy. |
+| 3 | A customer shutdown is lost demand, with little or none deferred. | One event: Nexon Europe strike, October–November 2023, 0.24× / 0.20× normal; 1.56 months lost and +0.31 months over the next six, within noise. | Plan Orion retooling without a catch-up. |
+| 4 | A replacement SKU is a new product. | 5 of 6 change technology; 4 of 25 predecessor series keep the same customer and region. Combined old+new year-two demand 0.75–2.32× predecessor demand; handover 2–3 months. | Forecast successors as launches; do not copy old volume or regional mix. |
+| 5 | The calendar misses regional seasons, and the forecast inherits the miss. | Asia Pacific October, India monsoon/festive months and Latin America January show recurring deviations. Region-by-month backtest bias confirms the current model's seasonal misses. | Review those months; region/month modelling remains a later-version item after the tested variants failed. |
+| 6 | Isolated stockouts show no lasting demand loss beyond the lost units. | 514 isolated episodes vs 3,422 placebos: during +0.7% vs −0.4%; next month +10% includes delayed backorders; months 2–7 no lasting difference. | Value safety stock by the units lost; no observed permanent demand penalty to add. |
+| 7 | Every unrecoverable row belongs to one closed ERP incident. | 380 rows, Latin America Aftermarket 81–83/month and Export 44–45/month, March–May 2023. | Keep missing, never zero; do not forecast a recurring dip. Evidence on Data health. |
+| 8 | Added customer capacity shows up immediately. | One event: Helios India second line, September 2025; +33% in the first month, 1.26× over 14 months since. | Re-baseline at once; no ramp. |
+| 9 | Reconstruction double-counts some backorders. | File identity balances in all 5,830 rows. Backorders in 1,070 listed months are followed by unlisted months; the lesser of backorder and next-month shipments totals 13,321 units = 13.3k = 0.11% of reconstructed demand. | Subtract that carry-over in a later model version. Current forecast/backtest truth is unchanged. Evidence on Stockouts. |
+| 10 | The remaining error is hard to predict. | Current v2: perfect series totals would cut WAPE 27.18% → 24.18%, not remove half the error. Typical month 23% off normal; next-month correlation +0.02. Hindsight yardstick 26.6%; matched-row forecast v1 27.1%, v2 27.0%. Earlier tuning experiments found level-error correlations below 0.11 and random cycle switches. | Use P10–P90 ranges and review exceptions; keep accuracy claims modest. |
 
-Model to-do for a later version (not applied; the model phase is closed): region × month seasonality for
-the cases in #5; lost-account rule after 3 missed orders for monthly buyers (#1: 88%); backorder correction
-in the truth (#9).
+The dashboard presents these with v1's ordering cycles, regional holidays, EV adoption and macro/noise
+evidence in four chapters: **Orders are not demand / Customers change suddenly / The calendar and the
+market / What is left**. No pages were added. Data health holds ERP rows; Stockouts holds the backorder
+accounting and loss breakdowns.
 
-## Candidate findings (first pass, evidence)
+Model to-do for a later version (not applied): region/month seasonality; earlier lost-account action for
+monthly buyers; backorder correction in the truth. The v2 model phase is closed.
 
-1. **Only distributors pre-buy.** Before the 9% list-price increase of Jan 2023, Tier-1 Distributor demand
-   was +0.41 log in Dec 2022 and −0.38 in Jan 2023, Aftermarket +0.42 / −0.36 (≈1.5× then 0.7×), while
-   Direct OEM (−0.09 / +0.07) and Export (−0.06 / +0.09) show no pre-buy at all (deviation from each
-   series' centred 12-month trend, monthly buyers). The shared pre-buy effect (1.06× / 0.74×) mixes the two.
-   Window increases are 4.5% and 4.0%: no pre-buy expected in the forecast either way.
-2. **OEMs dip every December and catch up in January.** Direct OEM: Dec −0.08..−0.19, Jan +0.07..+0.18 in
+## Additional exploratory findings
+
+These explain investigations that did not become separate dashboard findings. Canonical planning claims
+and recomputed figures are in the ranked table above.
+
+1. **OEMs dip every December and catch up in January.** Direct OEM: Dec −0.08..−0.19, Jan +0.07..+0.18 in
    every year 2021-2025; Export similar; distributors do not dip.
-3. **The Red Sea disruption is visible exactly where the calendar says.** Export / other-channel ratio in
+2. **The Red Sea disruption is visible exactly where the calendar says.** Export / other-channel ratio in
    Jan-Feb 2024: Europe 0.61 / 0.61, MEA 0.70 / 0.65, then March 1.23 / 1.39 (partial catch-up); Asia
    Pacific, India, Latin America and North America unaffected.
-4. **The ERP migration explains every unrecoverable row.** All 380 rows with missing, unrecoverable units
-   are Latin America Aftermarket (83/month) and Export (45/month) transactions of 2023-03..05, the months of
-   the "ERP migration in Latin America - some transactions were not migrated" event; no other channel or
-   region is affected.
-5. **Record_ID is a row counter over each series' months.** IDs are consecutive per SKU × Region block
+3. **Record_ID is a row counter over each series' months.** IDs are consecutive per SKU × Region block
    (SKU, then region in a fixed order) from the series' first month, with no exception across 3,083 series:
    ID − first ID of the block = months since the series started. So every row's SKU, region and month can
    be checked from its ID alone: all 940 regions inferred from SKU + customer agree with the ID; 2 rows
    cleaning dropped for a missing region are recoverable; 958 gaps inside series and 26 one-ID gaps
    between blocks are deleted rows (the latter = a series' first or last month deleted).
-6. **MEA ramped up within a year, then kept growing.** MEA volume relative to the same SKUs elsewhere:
+4. **MEA ramped up within a year, then kept growing.** MEA volume relative to the same SKUs elsewhere:
    0.17 (2022 Q1), 0.29, 0.43, 0.51, 0.57 (2023 Q1), then 0.51-0.61 through 2026. The entry ramp
    (−1.25 log in months 0-2, ≈0 by month 12) is shorter than an SKU launch ramp (−1.39 → −0.04 by month 18).
    v1 under-forecast MEA by 43% (2022-10 origin), 24% (2023-10) and 10% (2024-10).
-7. **An SKU's demand moves on a path shared by its regions; a series' own deviation is noise.** Monthly
+5. **An SKU's demand moves on a path shared by its regions; a series' own deviation is noise.** Monthly
    buyers, 2021+: autocorrelation of the SKU path (mean over regions) 0.52 / 0.34 / 0.19 / 0.05 at lags
    1 / 6 / 12 / 18 months; of the series' own residual 0.10 / 0.03 / 0.02 / −0.02.
-8. **EV response saturates.** Per index point of EV adoption, EV-SKU demand rose 0.073 log in 2021-23 but
+6. **EV response saturates.** Per index point of EV adoption, EV-SKU demand rose 0.073 log in 2021-23 but
    0.032 in 2024-26; the index itself is nearly flat from 2025 (88.7 → 92.7).

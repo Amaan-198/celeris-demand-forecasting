@@ -115,9 +115,9 @@ def next_link(current: str) -> None:
     """'Next: ...' link to the following page in menu order (G8)."""
     order = [p for pages in menu.GROUPS.values() for p in pages]
     i = next((k for k, p in enumerate(order) if p.file == current), None)
-    if i is None or i + 1 >= len(order):
+    if i is None:
         return
-    nxt = order[i + 1]
+    nxt = order[(i + 1) % len(order)]
     with st.container(key="next"):
         st.page_link(nxt.path, label=f"Next: {nxt.title}  →", icon=f":material/{nxt.icon}:")
 

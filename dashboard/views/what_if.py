@@ -14,6 +14,9 @@ f = D.apply(D.forecast())
 if f.empty:
     st.info("No forecast for this selection. Clear a filter to see more series.")
     st.stop()
+if f["P50"].sum() <= 0:
+    st.info("The selected series have zero forecast demand. There is no positive base for a scenario comparison.")
+    st.stop()
 w = D.window()
 el = D.elasticities()
 card = D.model_card()
@@ -129,6 +132,10 @@ a["dt"] = pd.to_datetime(a["Date"])
 base = a["P50"].sum()
 tot = {n: a[n].sum() for n in scen}
 names = list(scen)
+ui.summary(
+    f"The base forecast is <b>{CH.fmt(base)} units</b>. Change an assumption to see its planning effect; "
+    "economic indicator responses are a range because their historical links do not hold consistently."
+)
 if len(names) == 2:
     lo, hi = sorted(tot.values())
     ui.kpis(
@@ -171,7 +178,7 @@ if len(names) == 2:
             mode="lines",
             fill="tonexty",
             name=names[0].capitalize(),
-            fillcolor="rgba(98,80,214,0.12)",
+            fillcolor=T.rgba(T.SCENARIO, 0.15),
             line=dict(color=T.SCENARIO, width=2, dash="dash"),
             hovertemplate="%{y:,.0f}<extra>" + names[0] + "</extra>",
         )
@@ -197,8 +204,45 @@ fig.add_trace(
         hovertemplate="%{y:,.0f}<extra>base</extra>",
     )
 )
-fig.update_layout(height=340, title="Monthly forecast, base and scenario", xaxis=dict(type="date"))
+last = a.iloc[-1]
+CH.end_label(fig, last["dt"], last["P50"], f"Base {CH.fmt(last['P50'])}", T.FORECAST, yshift=14)
+for i, n in enumerate(names):
+    # A label beside the last affected month also works for a price timing shift that ends before the horizon.
+    affected = a[(a[n] - a["P50"]).abs() > 1e-6]
+    point = affected.iloc[-1] if len(affected) else last
+    label = ("Recent response" if i == 0 else "Earlier response") if len(names) == 2 else "Scenario"
+    CH.end_label(
+        fig,
+        point["dt"],
+        point[n],
+        f"{label}<br>{CH.fmt(point[n])}",
+        T.SCENARIO,
+        yshift=-10 if len(affected) else -24 - 30 * i,
+    )
+fig.add_annotation(
+    x=0,
+    y=1.08,
+    xref="paper",
+    yref="paper",
+    xanchor="left",
+    showarrow=False,
+    text=f"Window total: {min(tot.values()) / base - 1:+.1%} to {max(tot.values()) / base - 1:+.1%} vs base"
+    if len(names) == 2
+    else f"Window total: {tot[names[0]] / base - 1:+.1%} vs base",
+    font=dict(color=T.SCENARIO, size=11.5),
+)
+fig.update_layout(
+    height=380,
+    showlegend=False,
+    title=f"{T.span('Base', T.FORECAST)} and {T.span('scenario', T.SCENARIO)} · {what}",
+    xaxis=dict(type="date"),
+    margin=dict(t=70, r=130),
+)
 ui.chart(fig)
+ui.source(
+    "Source: detailed forecast and scenario calculations. Olive dashed/dotted paths are assumptions, "
+    "not prediction ranges."
+)
 
 g = f.groupby("Product_Family")[["P50", *names]].sum()
 imp = g[names].div(g["P50"], axis=0) - 1
@@ -221,9 +265,12 @@ if len(names) == 2:
             go.Scatter(
                 x=imp[n],
                 y=imp.index,
-                mode="markers",
+                mode="markers+text",
                 name=n,
                 marker=dict(size=11, color=T.SCENARIO, symbol=sym, line=dict(width=2)),
+                text=[f"{v:+.1%}" for v in imp[n]],
+                textposition="top center" if sym == "circle" else "bottom center",
+                textfont=dict(size=10, color=T.SCENARIO),
                 hovertemplate="%{y}: %{x:+.1%}<extra>" + n + "</extra>",
             )
         )
@@ -231,7 +278,7 @@ if len(names) == 2:
     fig.add_vline(x=0, line=dict(color=T.INK2, width=1))
     fig.update_layout(
         title="Impact by family",
-        height=70 + 34 * len(imp),
+        height=90 + 48 * len(imp),
         hovermode="closest",
         xaxis=dict(
             tickformat="+.0%",
@@ -241,6 +288,7 @@ if len(names) == 2:
             showspikes=False,
         ),
         yaxis=dict(ticksuffix="  ", autorange="reversed"),
+        showlegend=False,
     )
 else:
     fig = CH.ranked_bars(
@@ -252,6 +300,15 @@ else:
         text=[f"{v:+.1%}" for v in imp[names[0]].sort_values()],
         hover="%{y}: %{x:+.1%}",
     )
-ui.chart(fig)
+if imp.abs().to_numpy().max() > 1e-12:
+    ui.chart(fig)
+    ui.source(
+        "Source: scenario totals by family. Filled dots use the recent-period response; "
+        "open dots use the earlier period."
+        if len(names) == 2
+        else "Source: scenario totals by family; bars show the percentage change from the base forecast."
+    )
+else:
+    st.info("No family changes under this scenario: the scenario matches the base forecast.")
 ui.note(how)
 ui.method(method)

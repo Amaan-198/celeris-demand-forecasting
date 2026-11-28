@@ -43,9 +43,21 @@ if len(bt):
     w, b = wape(bt.truth, bt.pred), bias(bt.truth, bt.pred)
     wn = wape(bt.truth, bt.pred_seasonal_naive)
     loo = metrics.get("blend_weight_chosen_out_of_sample", {})
+    ui.summary(
+        f"The v2 backtest misses by <b>{w:.1%} of demand (WAPE)</b>, against <b>{wn:.1%}</b> "
+        f"for seasonal naive (repeating last year). Bias is <b>{b:+.1%}</b>: "
+        "the signed error, showing whether the forecast runs high or low."
+    )
     ui.kpis(
         [
-            ("Backtest error (WAPE)", f"{w * 100:.1f}%", f"{(1 - w / wn) * 100:.0f}% lower than seasonal naive", True),
+            dict(
+                label="Backtest error (WAPE)",
+                value=f"{w:.1%}",
+                delta=f"{(w - wn) * 100:+.1f} pts vs seasonal naive",
+                sub="past years replayed; lower is better",
+                lead=True,
+                spark=ui.spark([wn, w], [False, True]),
+            ),
             ("Bias", f"{b * 100:+.1f}%", "below actuals on average" if b < 0 else "above actuals on average"),
             ("Rows scored", f"{len(bt):,}", f"{len(ORIGINS)} origins × up to {HORIZON} months"),
             (
@@ -60,7 +72,10 @@ if len(bt):
 fig = CH.timeline(hm, fm, "units", height=380)
 CH.add_backtest_paths(fig, bt, anchor=hm.set_index("Date")["Demand"])
 ui.chart(fig)
-ui.note(f"Dotted: the forecasts made each October ({SPAN}), 12 months ahead. Scores below use all {HORIZON} months.")
+ui.source(
+    f"Source: pipeline history, forecast and backtest. Dotted: each October forecast ({SPAN}), "
+    f"shown 12 months ahead. Scores use all {HORIZON} months."
+)
 
 # ---------------------------------------------------------------- method
 ui.section(
@@ -80,6 +95,10 @@ if bt.empty:
 
 # ---------------------------------------------------------------- model comparison
 rows = [(n, wape(bt.truth, bt[c]), bias(bt.truth, bt[c])) for c, n in MODELS.items() if c in bt]
+ui.section(
+    f"The final blend cuts WAPE by {(wn - w) * 100:.1f} points against repeating last year",
+    "A backtest replays a forecast from a past date, using only information available then.",
+)
 mt = pd.DataFrame(rows, columns=["model", "wape", "bias"]).sort_values("wape", ascending=False)
 c1, c2 = st.columns([3, 2], gap="medium")
 with c1:
@@ -92,7 +111,7 @@ with c1:
             text=[f"{v:.1%}" for v in mt["wape"]],
             textposition="outside",
             cliponaxis=False,
-            marker=dict(color=[T.FORECAST if x else T.SOFT for x in final]),
+            marker=dict(color=[T.FORECAST if x else T.HISTORY_LIGHT for x in final]),
             customdata=mt["bias"],
             hovertemplate="%{y}<br>WAPE %{x:.2%} · bias %{customdata:+.1%}<extra></extra>",
         )
@@ -105,6 +124,7 @@ with c1:
         yaxis=dict(ticksuffix="  "),
     )
     ui.chart(fig)
+    ui.source("Source: pipeline backtest rows, scored against unconstrained demand; all methods share the same rows.")
 wt = D.model_card().get("model_info", {}).get("weights", {"structural": 0.7, "lgbm": 0.3})
 noise = D.discoveries()["noise_stats"]  # same measure as on What the data hides
 with c2:
@@ -123,7 +143,10 @@ the blend, on the same rows, by {noise["forecast_wape"]:.1%}.
     )
 
 # ---------------------------------------------------------------- where the error is
-ui.section("Where the error is", "WAPE (bars) and bias (dots: left = under-forecast, right = over-forecast).")
+ui.section(
+    f"The blend's {w:.1%} WAPE hides differences between families and regions",
+    "WAPE (bars) and bias (dots: left = under-forecast, right = over-forecast).",
+)
 model_col = st.segmented_control(
     "Model",
     ["pred", "pred_structural", "pred_lgbm", "pred_seasonal_naive"],
@@ -153,7 +176,7 @@ def wape_bias(d: pd.DataFrame, col: str, title: str) -> go.Figure:
             x=d["wape"],
             y=d[col],
             orientation="h",
-            marker=dict(color=T.SOFT),
+            marker=dict(color=T.HISTORY_LIGHT),
             text=[f"{v:.1%}" for v in d["wape"]],
             textposition="inside",
             insidetextanchor="end",
@@ -214,6 +237,7 @@ with c2:
             unsafe_allow_html=True,
         )
 d = by("h")
+ui.source("Source: selected method in the pipeline backtest; bars are WAPE and the separate dot panels show bias.")
 c1, c2 = st.columns(2, gap="medium")
 for col, y, title, color, fmt_ in [
     (c1, "wape", "WAPE by months ahead", T.FORECAST, ".0%"),
@@ -237,6 +261,23 @@ for col, y, title, color, fmt_ in [
         fig.update_yaxes(range=[lo, max(d[y].max() * 1.25, -lo * 0.25)])
     else:
         fig.update_yaxes(rangemode="tozero")
+    last = d.iloc[-1]
+    CH.end_label(
+        fig,
+        last["h"],
+        last[y],
+        f"{last[y]:+.1%}" if y == "bias" else f"{last[y]:.1%}",
+        color,
+        xanchor="right",
+        xshift=-5,
+        yshift=15,
+    )
+    prebuy = bt[bt["Date"] == "2022-12"]
+    if len(prebuy):
+        ahead = int(prebuy["h"].iloc[0])
+        point = d[d["h"] == ahead]
+        if len(point):
+            CH.callout(fig, ahead, point[y].iloc[0], "Dec 2022 pre-buy\nin this horizon", ax=24, ay=-35)
     fig.update_layout(
         title=title,
         height=270,
@@ -292,7 +333,7 @@ ymin = a[cols].min().min() * 0.85
 def traces(o):
     d = a[a["origin"] == o]
     lab = [f"{dt} (+{x})" for dt, x in zip(d["Date"], d["x"])]
-    return [
+    result = [
         go.Scatter(
             x=d["x"],
             y=d["truth"],
@@ -322,6 +363,7 @@ def traces(o):
             hovertemplate="seasonal naive %{y:,.0f}<extra></extra>",
         ),
     ]
+    return result[:2] if model_col == "pred_seasonal_naive" else result
 
 
 def label(o):
@@ -333,16 +375,39 @@ def label(o):
 
 
 first = origins[-1]  # opens on the most recent origin: the situation closest to the real forecast
+
+
+def replay_labels(origin):
+    last = a[a["origin"] == origin].iloc[-1]
+    labels = [
+        (last["truth"], "Actual", T.HISTORY),
+        (last[model_col], "Forecast", T.FORECAST),
+        (last["pred_seasonal_naive"], "Seasonal naive", T.INK2),
+    ]
+    if model_col == "pred_seasonal_naive":
+        labels = labels[:2]
+    labels.sort()
+    temp = go.Figure()
+    for i, (value, name, color) in enumerate(labels):
+        CH.end_label(temp, last["x"], value, f"{name} {CH.fmt(value)}", color, yshift=(i - (len(labels) - 1) / 2) * 16)
+    return temp.layout.annotations
+
+
 fig = go.Figure(
     data=traces(first),
-    frames=[go.Frame(data=traces(o), name=o, layout=go.Layout(title_text=label(o))) for o in origins],
+    frames=[
+        go.Frame(data=traces(o), name=o, layout=go.Layout(title_text=label(o), annotations=replay_labels(o)))
+        for o in origins
+    ],
 )
 fig.update_layout(
     title=label(first),
+    annotations=replay_labels(first),
+    showlegend=False,
     height=400,
     yaxis=dict(range=[ymin, ymax]),
     xaxis=dict(title="months after the origin", range=[0.5, 19.5], dtick=1, showspikes=False),
-    margin=dict(t=56, b=96),
+    margin=dict(t=56, b=96, r=130),
     updatemenus=[
         dict(
             type="buttons",
@@ -407,6 +472,14 @@ fig.update_layout(
     ],
 )
 ui.chart(fig, key="replay")
+ui.source(
+    "Source: pipeline backtest totals by origin and month. Grey: actual; blue: the selected forecast. "
+    + (
+        "Dotted grey: seasonal naive."
+        if model_col != "pred_seasonal_naive"
+        else "The selected forecast is seasonal naive."
+    )
+)
 
 # ---------------------------------------------------------------- hierarchy coherence
 # bottom-up: every total is a sum of submitted rows. The one real gap is rounding each row to an integer.

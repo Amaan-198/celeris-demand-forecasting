@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -29,13 +30,12 @@ import menu  # noqa: E402
 WIDTH, SCALED = 1440, 1100
 
 
-def settle(page, file: str) -> None:
+def settle(page) -> None:
     """Wait until Streamlit has stopped running and the page has stopped growing."""
     page.wait_for_selector("[data-testid='stApp']", timeout=60_000)
     # A stable height can be an intermediate result while an evidence function is still running.
     # Wait for the last rendered element, rather than treating that pause as completion.
-    footer = ".st-key-next" if file != "downloads" else "[data-testid='stDownloadButton']"
-    page.wait_for_selector(footer, timeout=180_000)
+    page.wait_for_selector(".st-key-next", timeout=180_000)
     last = -1
     for _ in range(90):
         time.sleep(1.0)
@@ -60,10 +60,25 @@ def main() -> None:
         exe = os.environ.get("CHROMIUM_PATH")
         browser = pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch()
         page = browser.new_page(viewport={"width": WIDTH, "height": 900})
-        for f in files:
+        order = list(menu.BY_FILE)
+        for i, f in enumerate(files):
             page.set_viewport_size({"width": WIDTH, "height": 900})
-            page.goto(f"{a.url}/{'' if f == 'executive' else f}")
-            settle(page, f)
+            if i == 0:
+                page.goto(f"{a.url}/{'' if f == 'executive' else f}")
+            else:
+                # Use the app's navigation, like a planner. Hard reloads leave disconnected Streamlit
+                # sessions alive until their timeout and inflate memory during an all-page capture.
+                group = next(g for g, pages in menu.GROUPS.items() if any(p.file == f for p in pages))
+                page.get_by_role("button", name=group, exact=True).click()
+                page.get_by_role("menuitem", name=re.compile(re.escape(menu.BY_FILE[f].title) + "$")).click()
+            nxt = menu.BY_FILE[order[(order.index(f) + 1) % len(order)]].title
+            page.wait_for_function(
+                "([title, next]) => document.querySelector('.hdr .title')?.textContent === title && "
+                "document.querySelector('.st-key-next')?.textContent.includes(next)",
+                arg=[menu.BY_FILE[f].title, nxt],
+                timeout=180_000,
+            )
+            settle(page)
             h = page.evaluate(
                 "(() => { const b = document.querySelector('[data-testid=stMainBlockContainer]');"
                 " const m = document.querySelector('[data-testid=stMain]');"
@@ -78,6 +93,8 @@ def main() -> None:
             im = Image.open(raw).convert("RGB")
             im = im.resize((SCALED, round(im.height * SCALED / WIDTH)), Image.LANCZOS)
             im.save(out / f"{f}.png", optimize=True)
+            if f == "executive":
+                im.crop((0, 0, im.width, min(im.height, 760))).save(out / "banner.png", optimize=True)
             raw.unlink()
             print(f"{f}: {(out / f'{f}.png').stat().st_size / 1024:.0f} KB")
         browser.close()

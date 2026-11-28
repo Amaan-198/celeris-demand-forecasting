@@ -11,6 +11,10 @@ table, ex = EX.exception_list(D.apply(D.history()), D.apply(D.forecast()), D.app
 if table.empty:
     st.info("No forecast for this selection. Clear a filter to see more series.")
     st.stop()
+ui.summary(
+    f"Review <b>{len(ex):,} of {len(table):,} series</b>, with <b>{CH.fmt(ex['at_stake'].sum())} units at stake</b>. "
+    "Confirm customer changes and planning assumptions before releasing the orders."
+)
 
 ui.kpis(
     [
@@ -27,6 +31,10 @@ event = ui.chart(
     CH.ranked_bars(cnt, "Why series are flagged", color=T.AMBER, hover="%{y}: %{x:,} series"),
     key="reasons",
     select=True,
+)
+ui.source(
+    "Source: planner exception rules applied to pipeline history, forecast and anomaly register. "
+    "A series can have several flags."
 )
 picked = sorted({p["y"] for p in (event.selection.points if event else [])})
 view = ex if not picked else ex[table.loc[ex.index, picked].any(axis=1)]
@@ -62,3 +70,8 @@ ui.table(
     },
 )
 st.download_button("Download this list (CSV)", csv.to_csv(index=False).encode(), "planner_exceptions.csv", "text/csv")
+ui.method(
+    "Units at stake = the absolute difference between the window's forecast and recent monthly demand "
+    "extended over the same window. It is a review priority, not an estimate of avoidable loss. "
+    "Launches have no recent run-rate; their change is left blank."
+)
