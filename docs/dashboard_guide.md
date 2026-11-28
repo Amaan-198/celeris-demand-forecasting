@@ -41,7 +41,7 @@ These conventions hold on every page, so they are explained once here.
 
 | Element | Meaning |
 |---|---|
-| **Diagonal hatching over a date range** | The forecast window (Nov 2026 – May 2028), labelled *Forecast* or *Given for the forecast window*. Hatching is the drafting convention for a projection; it appears on every chart that reaches into the forecast. |
+| **Diagonal hatching over a date range** | The forecast window (Nov 2026 – May 2028), labelled *Forecast* or *Given*. Hatching is the drafting convention for a projection; it appears on every chart that reaches into the forecast. |
 | **Graphite line or bars** | History. Demand is *unconstrained*: requested units where a stockout was recorded, shipped units otherwise. Grey bars are history or counts of data. |
 | **Blue** | In charts, the forecast: P50 line or bars, and blue figures in the KPI cards. Interface controls (selected buttons, links) use the same blue accent. |
 | **Light blue band / whiskers / bars** | Forecast uncertainty: P10–P90 band or whiskers, or the buffer above P50. Non-final methods in the accuracy comparison are grey. Aggregate ranges come from backtest errors *of that aggregate*, not from summing row ranges. |
@@ -142,11 +142,14 @@ Single-event findings say so. The story covers the whole data set, independently
    semiconductor-period callout. The aftermath chart compares 514 isolated episodes with 3,422 placebos:
    the next month includes backorders, with no lasting difference in months 2–7. Value the units lost,
    without adding unobserved permanent account damage. Cause/family breakdowns are on Stockouts.
-3. **Distributors pre-buy only before a large increase.** One highlighted winter against grey comparison
+3. **Aftermarket and Tier-1 Distributor pre-buy only before a large increase.** One highlighted winter against grey comparison
    winters, split by channel. Before the 9% January 2023 increase, Tier-1 Distributor and Aftermarket
    December orders were 1.42× and 1.44× their normal December; January 0.68× and 0.70×. Direct OEM and
    Export show no pre-buy. Each winter uses the same October–November baseline, then each channel's
-   normal December/January. One large increase is evidence for a timing shift, not new annual demand.
+   normal December/January. The headline states the channel contrast, all highlighted ratios are labelled
+   (including Direct OEM January at 0.91×), and each grey-dot hover names its winter and price increase.
+   One large increase is evidence for a timing shift, not new annual demand. The planning advice covers
+   moving supply into December; announced window increases appear only in the In the forecast line.
 4. **Accounts are lost suddenly.** Lost accounts' monthly profile beside the probability of never ordering
    again after missed months. Of monthly buyers missing two months, 13 of 44 never returned; after three,
    13 of 15. All 16 lost accounts stopped in March–December 2025. Call after the second miss; the model
@@ -350,7 +353,7 @@ does demand follow EV adoption?
 indicator explains of month-to-month demand changes (r², since 2022); the fitted effect of one EV-index
 point on EV parts (and ICE parts) that the forecast uses.
 
-**Lead/lag map, two periods.** Two heatmaps side by side on one colour scale, families (rows) ×
+**Lead/lag map, two periods.** Two stacked heatmaps on one colour scale, families (rows) ×
 indicators (columns), for 2019–2022 and 2023–2026. Each cell is the strongest correlation between the
 12-month change in the family's demand and the earlier change in the indicator, at a lead of 0–6
 months (blue positive, red negative, darker = stronger; the small figure is the lead). A reliable
@@ -527,7 +530,7 @@ the announced increase, e.g. 4.5 % for 2027). Uses the forecast model's own rule
 of 2023 moved orders, so pre-buying applies only from the model's threshold up (the fitted timing shift spread across
 November–February, scaled by the size; the observed channel-specific pre-buy is a December event) and a smaller increase changes nothing.
 The note says where the history cannot tell; the per-point effects are under *Method*.
-The observed distributor-only timing shift and the model's pooled pre-buy effect are distinct: the
+The observed Aftermarket and Tier-1 Distributor timing shift and the model's pooled pre-buy effect are distinct: the
 current model does not yet fit separate channel responses. Neither announced window increase reaches
 its threshold. A zero-demand selection has no positive base for a scenario or procurement comparison
 and shows an explanatory message instead of undefined percentages.
@@ -546,14 +549,15 @@ months, judged on past forecast errors) and *Supplier lead time* (0–6 months, 
 
 **KPI cards.** Planned units to the chosen level (blue); the buffer above expected demand, in units
 and as % of P50; the plan's value at selling price (list prices with the announced increases); SKUs
-planned (regions and customers pooled). The note under it explains why the plan totals more than the
-P90 of total demand on the Executive overview: each SKU is covered on its own, while in a total the SKUs that
-run high offset those that run low.
+planned (regions and customers pooled). The note compares the plan with the chosen quantile of total
+demand, estimated separately from aggregate backtest errors. These need not match: each SKU is covered
+on its own, while SKU errors can offset in a total.
 
 **Purchase releases by month.** Stacked bars per release month (delivery month minus lead time):
 expected demand (P50, blue) and the buffer to the chosen level (light blue). Releases that fall before
 the planning date are framed in amber and labelled *Overdue*: those orders are already late and need
-expediting (the note says how many months are affected).
+expediting (the note says how many months are affected). With zero lead time, releases fall in their
+delivery month and the page confirms that none are overdue.
 
 **Plan by SKU.** *SKUs shown* (10–600, default 25) sets how many rows; largest SKUs first. Each row: SKU,
 family and total (pinned), then the units to release in each month (scroll sideways).
@@ -573,12 +577,14 @@ Logic: `celeris/planning/procurement.py`.
 forecast and the recent run-rate over the window); lost accounts (forecast set to zero); large moves
 (forecast ±30 % against the last 12 months).
 
-**Why series are flagged.** Amber bars: series per reason. **Click a bar** to list only those series;
+**Why series are flagged.** Amber bars: series per reason. Wrapped labels keep a fixed pixel gap before
+the bars. **Click a bar** to list only those series;
 double-click the chart to show all again (the note above the table says which filter is active).
 
-**The list** (largest units at stake first). SKU, region, customer, units at stake, change, recent and
-forecast monthly demand (a dash for launches without recent demand), short tags for every reason it was
-flagged, and family. *Download this list (CSV)* exports it with plain numbers and the channel.
+**The list** (largest units at stake first). SKU, region, customer, the reason, then units at stake,
+change, recent and forecast monthly demand (a dash for launches without recent demand), and family.
+The reason precedes the secondary context so it remains visible on narrower screens.
+*Download this list (CSV)* exports it with plain numbers and the channel.
 
 Reasons: lost account (forecast set to zero), launch without history, end of life in the window,
 customer event in the window, ordering-cycle change in the last 6 months, new customer or one-off order
@@ -603,3 +609,28 @@ intermittency cover the whole data set. Files are generated when you click:
 | `leadlag.csv` | Macro lead/lag correlations |
 | `intermittency.csv` | Ordering cycle and intermittency class per series |
 | `data_quality.json` | The data-quality report (not filtered) |
+
+## UI verification, 29 Nov 2026
+
+All 14 pages were visually reviewed at 1440px and 960px, including the full story and its footer.
+Key control checks covered all ordering cycles, accuracy model toggles, revenue, macro/EV/price
+scenarios, procurement at P50 with zero lead time and P95 with six months, and exception-bar selection
+and reset. The full suite passed **93 tests**; `ruff check` and `ruff format --check` passed.
+
+The screenshot utility captures each page twice and keeps the second image. Its optional geometry
+audit checks SVG text bounds, title/annotation collisions, KPI overflow and rendered exceptions; both
+14-page sweeps passed. It supplements visual review: labels can still cover data or be clipped inside
+a plot without crossing the figure's outer bounds.
+
+```powershell
+.venv/Scripts/python docs/screenshots.py --url http://localhost:8599 --audit
+.venv/Scripts/python docs/screenshots.py --url http://localhost:8599 --width 960 --out outputs/ui-narrow --audit
+```
+
+**Local memory check (Windows).** From a fresh server, a 14-page 960px sweep using the menu peaked at
+1.30 GiB resident memory, with 2.02 GiB private allocation at the end. After the 1440px sweep and focused
+browser checks, the resident peak was 1.84 GiB, with 2.56 GiB private allocation at the end. Resident
+memory and private allocation measure different things. These workloads include screenshot sessions;
+they do not establish a Streamlit Cloud memory budget. No v2 deployment was performed. The cascading
+filters now cache distinct relationships instead of copying the complete history and forecast for
+each of five controls on every rerun.

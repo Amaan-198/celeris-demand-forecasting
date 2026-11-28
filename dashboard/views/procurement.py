@@ -38,7 +38,11 @@ s = PR.plan(f, q, level, lead)
 ui.summary(
     f"Plan <b>{CH.fmt(s['plan'].sum())} units</b> to <b>P{int(level * 100)}</b>, "
     f"including <b>{CH.fmt(s['buffer'].sum())}</b> above expected demand. "
-    f"Release orders <b>{lead} months</b> before delivery and expedite the overdue releases."
+    + (
+        f"Release orders <b>{lead} months</b> before delivery and expedite the overdue releases."
+        if lead
+        else "Release orders in the delivery month; no releases are overdue."
+    )
 )
 ui.kpis(
     [
@@ -61,10 +65,9 @@ ui.kpis(
 r_total = aggregate_ratio(D.apply(D.backtest()[0]), level)
 if r_total is not None:
     ui.note(
-        f"The plan covers each SKU's monthly demand to P{int(level * 100)}, so it adds up to more than the "
-        f"P{int(level * 100)} of total demand ({CH.fmt(f['P50'].sum() * r_total)} units, the range on the Executive "
-        "overview): in a total, SKUs that run high offset those that run low, but stock has to cover each SKU on "
-        "its own."
+        f"The plan applies P{int(level * 100)} to each SKU's monthly demand. The P{int(level * 100)} of total "
+        f"demand, estimated separately from aggregate backtest errors, is {CH.fmt(f['P50'].sum() * r_total)} units. "
+        "These need not match: SKU errors can offset in a total, but stock must cover each SKU on its own."
     )
 
 m = s.groupby("release")[["P50", "buffer"]].sum().reset_index()
@@ -72,7 +75,7 @@ late = (m["release"] < w.start).to_numpy()
 ui.section(
     f"{int(late.sum())} release months are overdue at the planning date",
     f"{T.span('Expected demand', T.FORECAST)} plus a light-blue buffer to P{int(level * 100)}; "
-    "amber frames mark orders to expedite.",
+    + ("amber frames mark orders to expedite." if late.any() else "no orders need expediting at this lead time."),
 )
 fig = go.Figure()
 fig.add_trace(
@@ -118,7 +121,13 @@ fig.update_layout(
     barmode="stack",
     height=360,
     title=f"Purchase releases by month ({lead} months before delivery)",
-    xaxis=dict(type="category", showspikes=False),
+    xaxis=dict(
+        type="category",
+        showspikes=False,
+        tickmode="array",
+        tickvals=m["release"].iloc[::2],
+        ticktext=[w.label(x) for x in m["release"].iloc[::2]],
+    ),
     legend=dict(traceorder="normal"),
     showlegend=False,
     bargap=0.2,

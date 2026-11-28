@@ -76,6 +76,8 @@ for sku_id, color, role in [(r.Replaces_SKU, OLD, "predecessor"), (r.SKU_ID, NEW
     top = max(top, hh.max() if len(hh) else 0, ff.max() if len(ff) else 0)
     lines.append((sku_id, color, role, hh, ff))
 CH.add_projection_zone(fig, pd.Series(pd.date_range(w.start, w.end, freq="MS")), top * 1.12)
+endpoints = sorted(((ff if len(ff) else hh).iloc[-1], sku_id) for sku_id, _, _, hh, ff in lines if len(hh) or len(ff))
+label_shift = {sku_id: (i - (len(endpoints) - 1) / 2) * 28 for i, (_, sku_id) in enumerate(endpoints)}
 for sku_id, color, role, hh, ff in lines:
     if len(hh):
         fig.add_trace(
@@ -98,7 +100,7 @@ for sku_id, color, role, hh, ff in lines:
             color,
             xanchor="right",
             xshift=-4,
-            yshift=-14 if role == "predecessor" else 14,
+            yshift=label_shift[sku_id],
         )
     if len(ff):
         fig.add_trace(

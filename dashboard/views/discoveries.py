@@ -95,7 +95,7 @@ F = {
     "lumps": "Orders arrive in lumps; the demand behind them is steady",
     "stockouts": f"Stockouts hid {lost_units / asked:.0%} of what customers asked for; "
     "no lasting demand drop is visible",
-    "prebuy": "Before a large price increase, distributors buy early in December and less in January",
+    "prebuy": "Before a large price increase, Aftermarket and Tier-1 Distributor buy early in December",
     "losses": "Accounts are lost suddenly, at full volume; two missed months are the warning",
     "events": "A customer's shutdown is demand lost, and its new capacity is demand gained at once",
     "successors": "A replacement part is a new product, not a relabelled old one",
@@ -349,6 +349,7 @@ with c2:
                 x=np.expm1(v),
                 y=[labels[k] for k in rows_],
                 mode="markers+text",
+                cliponaxis=False,
                 marker=dict(size=11, color=color),
                 text=[
                     (f"about {round(x * 100, -1):+.0f}%" if abs(x) >= 0.05 else f"{x:+.1%}")
@@ -364,11 +365,18 @@ with c2:
         )
     fig.add_vline(x=0, line=dict(color=T.AXIS, width=1))
     fig.update_layout(
-        title=f"After a {T.span('stockout', T.RED)}, demand is back to {T.span('normal', T.HISTORY)}",
+        title=f"After a {T.span('stockout', T.RED)},<br>demand is back to {T.span('normal', T.HISTORY)}",
         height=320,
         hovermode="closest",
         showlegend=False,
-        xaxis=dict(tickformat="+.0%", range=[-0.08, 0.16], showspikes=False, title="demand against similar series"),
+        xaxis=dict(
+            tickvals=[-0.05, 0, 0.1],
+            ticktext=["−5%", "0", "+10%"],
+            tickangle=0,
+            range=[-0.08, 0.16],
+            showspikes=False,
+            title="demand against similar series",
+        ),
         yaxis=dict(autorange="reversed", ticksuffix="  ", showgrid=False),
     )
     ui.chart(fig)
@@ -395,13 +403,13 @@ ui.wwd(
     f"Before the {spike['increase']:g}% list-price increase of January {int(spike['year'])}, "
     f"{' and '.join(buyers)} customers ordered <b>{pb_dec.min():.1f}×</b> a normal December and about "
     f"<b>{pb_jan.mean():.1f}×</b> a normal January: the same parts, bought a month early. "
-    f"{' and '.join(others)} customers did not move. Smaller increases "
+    f"{' and '.join(others)} did not show that December rise followed by a January fall. Smaller increases "
     f"({normal['increase'].min():g}–{normal['increase'].max():g}%) left no swing in any channel.",
     "A December spike from a price increase is a timing shift, not new demand. Read as growth, it inflates the "
     "next forecast; and the January dip that repays it looks like a lost customer.",
-    f"For the next large increase, expect distributor December orders about {round(pb_dec.min() - 1, 1):.0%} "
-    "higher and January lower by most of that; plan no change in total. The increases in the forecast window "
-    f"({win_incr}) are too small to expect it.",
+    f"For the next large increase, plan December orders about {round(pb_dec.min() - 1, 1):.0%} higher for "
+    f"{' and '.join(buyers)}, with January lower by most of that. Move the supply plan with the orders; "
+    "plan no change in total demand.",
     honest=f"Seen once: one large increase ({spike['increase']:g}%) in {len(hist_w)} winters.",
 )
 chs = sorted(pb["channel"].unique(), key=lambda c: (c not in buyers, c))
@@ -434,8 +442,9 @@ for c, col in enumerate(["dec_vs_normal", "jan_vs_normal"], 1):
             y=sp["channel"],
             mode="markers+text",
             marker=dict(size=12, color=T.FORECAST),
-            text=[f"{v:.2f}×" if abs(v - 1) > 0.15 else "" for v in sp[col]],
-            textposition="middle right",
+            cliponaxis=False,
+            text=[f"{v:.2f}×" for v in sp[col]],
+            textposition="bottom center",
             textfont=dict(color=T.FORECAST, size=11.5),
             hovertemplate="%{y}, winter " + spike["winter"] + ": %{x:.2f}×<extra></extra>",
             showlegend=False,
@@ -454,16 +463,23 @@ fig.update_xaxes(
     gridcolor=T.GRID,
     griddash="dot",
 )
-fig.update_yaxes(categoryorder="array", categoryarray=chs[::-1], ticksuffix="  ", showgrid=False)
+fig.update_yaxes(
+    categoryorder="array", categoryarray=chs[::-1], range=[-0.8, len(chs) - 0.1], ticksuffix="  ", showgrid=False
+)
 for a in fig.layout.annotations:
     a.update(x=a.x - 0.25, xanchor="left", font=dict(size=12.5, color=T.INK, family=T.FONT))
 fig.update_layout(
-    title=f"The {T.span(spike['winter'] + ' winter', T.FORECAST)} against {T.span('every other winter', T.HISTORY)}",
-    height=290,
+    title=f"In winter {T.span(spike['winter'], T.FORECAST)}, {' and '.join(buyers)} moved orders into December;"
+    f"<br>{' and '.join(others)} did not; {T.span('other winters', T.HISTORY)} show no comparable shift",
+    height=330,
     hovermode="closest",
-    margin=dict(t=74),
+    margin=dict(t=100),
 )
 ui.chart(fig)
+ui.source(
+    "Blue dots: the winter named in the headline; grey: comparison winters. "
+    "Hover any dot for its channel, winter and measured ratio."
+)
 effect(
     f"Pre-buying is applied only to increases of at least {min_pct:g}% (any threshold between "
     f"{normal['increase'].max():g}% and {spike['increase']:g}% fits the history equally), so no swing is forecast "
@@ -477,8 +493,9 @@ ui.method(
     "January against the October–November average. A normal December is the median of the channel's other "
     f"winters. All monthly buyers together: December {spike['dec']:.2f}× and January {spike['jan']:.2f}× the autumn "
     f"in {spike['winter']}, against {normal['dec'].median():.2f}× and {normal['jan'].median():.2f}× in a normal "
-    "winter: the distributors' swing, diluted by the channels that did not move. The current model uses this "
-    "pooled effect, not separate channel effects; neither announced window increase reaches its threshold."
+    "winter: the Aftermarket and Tier-1 Distributor swing, diluted by the channels that did not pre-buy. "
+    "The current model uses this "
+    "pooled effect, not separate channel effects."
 )
 
 # =============================================================== chapter 2: customers change suddenly
@@ -543,7 +560,7 @@ with c2:
         )
     )
     fig.update_layout(
-        title="Share that never ordered again, by months missed",
+        title="Share that never ordered again,<br>by months missed",
         height=320,
         hovermode="closest",
         bargap=0.35,
@@ -848,7 +865,7 @@ with c1:
     CH.add_projection_zone(fig, fcd, 2.2)
     CH.zone_to_back(fig)
     fig.update_layout(
-        title=f"{T.span('EV parts', T.EV)} up, {T.span('ICE parts', T.ICE)} down, against universal parts",
+        title=f"{T.span('EV parts', T.EV)} up, {T.span('ICE parts', T.ICE)} down,<br>against universal parts",
         height=330,
         hovermode="x unified",
         margin=dict(r=110, l=50),
@@ -881,7 +898,7 @@ with c2:
             hovertemplate="%{x|%b %Y}: %{y:.1f}<extra></extra>",
         )
     )
-    CH.add_projection_zone(fig, dates[dates >= pd.Timestamp(w.start)], 110, label="Given for the window")
+    CH.add_projection_zone(fig, dates[dates >= pd.Timestamp(w.start)], 110, label="Given")
     CH.zone_to_back(fig)
     lastv = m.iloc[-1]
     CH.end_label(
@@ -993,7 +1010,7 @@ with c1:
         font=dict(size=12, color=T.INK),
     )
     fig.update_layout(
-        title="This month's surprise says nothing about the next",
+        title="This month's surprise<br>says nothing about the next",
         height=380,
         hovermode="closest",
         xaxis={**axis, "title": "this month against its usual level"},

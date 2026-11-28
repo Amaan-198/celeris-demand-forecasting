@@ -47,9 +47,7 @@ ui.section(
 short = {k: v[0].upper() + v[1:] for k, v in CH.INDICATOR_SHORT.items()}
 fams = sorted(stb["Product_Family"].unique())
 inds = [i for i in CH.INDICATOR_SHORT if i in set(stb["indicator"])]
-fig = make_subplots(
-    rows=1, cols=2, shared_yaxes=True, horizontal_spacing=0.03, subplot_titles=[span[k] for k in periods]
-)
+fig = make_subplots(rows=2, cols=1, vertical_spacing=0.19, subplot_titles=[span[k] for k in periods])
 for c, per in enumerate(periods, 1):
     d = stb[stb["period"] == per]
     corr = d.pivot(index="Product_Family", columns="indicator", values="corr").reindex(index=fams, columns=inds)
@@ -65,24 +63,35 @@ for c, per in enumerate(periods, 1):
             y=fams,
             zmin=-1,
             zmax=1,
+            coloraxis="coloraxis",
             colorscale=T.DIVERGING,
             xgap=2,
             ygap=2,
             text=txt,
             texttemplate="%{text}",
             textfont=dict(size=10.5, family=T.FONT),
-            showscale=c == 2,
+            showscale=False,
             colorbar=dict(thickness=9, outlinewidth=0, tickvals=[-1, 0, 1], len=0.8),
             hovertemplate="%{y} ← %{x}<br>%{text}<extra></extra>",  # the panel title names the period
         ),
-        1,
         c,
+        1,
     )
 fig.update_xaxes(side="bottom", showspikes=False, tickangle=0, tickfont=dict(size=10))
 fig.update_yaxes(autorange="reversed", ticksuffix="  ", showspikes=False, ticks="")
 for a in fig.layout.annotations:
     a.update(font=dict(size=12.5, color=T.INK, family=T.FONT))
-fig.update_layout(height=450, hovermode="closest", margin=dict(t=52, b=10))
+fig.update_layout(
+    height=790,
+    hovermode="closest",
+    margin=dict(t=52, b=70),
+    coloraxis=dict(
+        cmin=-1,
+        cmax=1,
+        colorscale=T.DIVERGING,
+        colorbar=dict(thickness=9, outlinewidth=0, tickvals=[-1, 0, 1], len=0.9),
+    ),
+)
 ui.chart(fig)
 ui.source("Source: pipeline lead/lag stability output. Each cell states the correlation and selected lead in months.")
 ui.method(

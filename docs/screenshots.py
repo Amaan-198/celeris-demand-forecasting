@@ -14,6 +14,7 @@ palette shifted the design colours (e.g. forecast blue turned grey-blue on pages
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -51,18 +52,25 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8599")
     ap.add_argument("--out", default=str(ROOT / "docs" / "img"))
+    ap.add_argument("--width", type=int, default=WIDTH, help="viewport width, e.g. 960 for the narrow-layout pass")
+    ap.add_argument(
+        "--audit", action="store_true", help="record and check SVG text clipping, title collisions and KPI overflow"
+    )
     ap.add_argument("pages", nargs="*", help="page files (default: all)")
     a = ap.parse_args()
+    if a.width < 320:
+        ap.error("--width must be at least 320 pixels")
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     files = a.pages or [p.file for pages in menu.GROUPS.values() for p in pages]
+    audit = {}
     with sync_playwright() as pw:
         exe = os.environ.get("CHROMIUM_PATH")
         browser = pw.chromium.launch(executable_path=exe) if exe else pw.chromium.launch()
-        page = browser.new_page(viewport={"width": WIDTH, "height": 900})
+        page = browser.new_page(viewport={"width": a.width, "height": 900})
         order = list(menu.BY_FILE)
         for i, f in enumerate(files):
-            page.set_viewport_size({"width": WIDTH, "height": 900})
+            page.set_viewport_size({"width": a.width, "height": 900})
             if i == 0:
                 page.goto(f"{a.url}/{'' if f == 'executive' else f}")
             else:
@@ -86,18 +94,58 @@ def main() -> None:
             )
             if h > 30000:
                 raise RuntimeError(f"{f} is taller than the capture limit ({h}px); capture in sections")
-            page.set_viewport_size({"width": WIDTH, "height": int(h) + 30})
+            page.set_viewport_size({"width": a.width, "height": int(h) + 30})
             time.sleep(2.0)
             raw = out / f"{f}.raw.png"
+            # Discard the first capture: on a cold page, fonts or charts can still finish painting.
+            page.screenshot(path=str(raw))
+            time.sleep(1.0)
             page.screenshot(path=str(raw))
             im = Image.open(raw).convert("RGB")
-            im = im.resize((SCALED, round(im.height * SCALED / WIDTH)), Image.LANCZOS)
+            scaled = min(SCALED, a.width)
+            im = im.resize((scaled, round(im.height * scaled / a.width)), Image.LANCZOS)
             im.save(out / f"{f}.png", optimize=True)
             if f == "executive":
                 im.crop((0, 0, im.width, min(im.height, 760))).save(out / "banner.png", optimize=True)
             raw.unlink()
             print(f"{f}: {(out / f'{f}.png').stat().st_size / 1024:.0f} KB")
+            if a.audit:
+                audit[f] = layout_audit(page)
         browser.close()
+    if a.audit:
+        (out / "layout-audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+        failed = {f: issues for f, issues in audit.items() if any(issues.values())}
+        if failed:
+            raise RuntimeError(f"Layout audit found issues; inspect {out / 'layout-audit.json'}: {failed}")
+
+
+def layout_audit(page) -> dict:
+    """Geometry catches clipped SVG text that a full-page image can make easy to miss. This supplements
+    visual review: it cannot detect a callout covering data, or judge wording and colours."""
+    return page.evaluate("""() => {
+      const rect = e => { const r = e.getBoundingClientRect();
+        return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}; };
+      const overlap = (a,b) => Math.min(a.r,b.r)-Math.max(a.l,b.l)>3 && Math.min(a.b,b.b)-Math.max(a.t,b.t)>3;
+      const clipped=[], collisions=[];
+      document.querySelectorAll('.js-plotly-plot').forEach((plot,chart) => {
+        const box=rect(plot);
+        const textSelector='.gtitle,.annotation-text,.xtick text,.ytick text,.legendtext,.bartext,.textpoint text';
+        plot.querySelectorAll(textSelector).forEach(e => {
+          const r=rect(e);
+          if(r.w && r.h && (r.l<box.l-4 || r.r>box.r+4 || r.t<box.t-4 || r.b>box.b+4))
+            clipped.push({chart,text:e.textContent});
+        });
+        const labels=[...plot.querySelectorAll('.gtitle,.annotation-text')]
+          .map(e=>({text:e.textContent,...rect(e)})).filter(r=>r.w && r.h);
+        labels.forEach((a,i)=>labels.slice(i+1).forEach(b=>{
+          if(overlap(a,b)) collisions.push({chart,a:a.text,b:b.text});
+        }));
+      });
+      return {clipped, collisions,
+        kpiOverflow:[...document.querySelectorAll('.kpi .v')]
+          .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent),
+        exceptions:document.querySelectorAll('[data-testid=stException]').length};
+    }""")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+from textwrap import fill
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -130,10 +132,34 @@ if rank:
         )
     )
     fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
-    for r in cs.assign(reason=why).loc[fixed].drop_duplicates("reason").head(2).itertuples():
-        CH.callout(fig, pd.Timestamp(r.Date), r.Units_Sold, r.reason.replace(", ", "<br>"), ax=20, ay=-42)
+    low = min(delivered.min(), cs["Units_Sold"].min(), 0)
+    high = max(delivered.max(), cs["Units_Sold"].max(), 1)
+    spread = high - low
+    repairs = cs.assign(reason=why).loc[fixed].drop_duplicates("reason").head(2)
+    for i, r in enumerate(repairs.itertuples()):
+        label_date = x.min() + (x.max() - x.min()) * (0.22 + i * 0.46)
+        fig.add_annotation(
+            x=pd.Timestamp(r.Date),
+            y=r.Units_Sold,
+            ax=label_date,
+            ay=high + spread * 0.35,
+            axref="x",
+            ayref="y",
+            text=fill(r.reason, width=28).replace("\n", "<br>"),
+            showarrow=True,
+            arrowhead=0,
+            arrowwidth=0.8,
+            arrowcolor=T.INK2,
+            xanchor="center",
+            align="left",
+            font=dict(size=11.5, color=T.INK2),
+        )
     fig.update_layout(
-        height=350, showlegend=False, hovermode="closest", xaxis=dict(type="date"), yaxis=dict(title=None)
+        height=400,
+        showlegend=False,
+        hovermode="closest",
+        xaxis=dict(type="date"),
+        yaxis=dict(title=None, range=[low - spread * 0.05, high + spread * 0.7]),
     )
     ui.chart(fig)
     ui.source(

@@ -33,7 +33,7 @@ present = [c for c in CYCLES if (cand["cycle"] == c).any()]
 if not present:
     st.info("No series with recent orders in this selection.")
     st.stop()
-c1, c2 = st.columns([2, 1.4], gap="large", vertical_alignment="bottom")  # all four cycles fit at 150 % zoom
+c1, c2 = st.columns([2.3, 1.3], gap="large", vertical_alignment="bottom")
 cycle = c1.segmented_control("Ordering cycle", present, default=present[0], format_func=str.capitalize) or present[0]
 pool = cand[cand["cycle"] == cycle].sort_values("vol", ascending=False)
 sel = c2.selectbox(
@@ -57,7 +57,7 @@ order_months = [
 ]
 level = ls[ls["Date"].between(lo, hi)]["latent"].mean()
 ui.summary(
-    f"<b>{sel[0]}, {sel[1]}</b> orders <b>{cycle}</b>. "
+    f"<b>{last.at[sel, 'Customer_Name']}</b> orders <b>{sel[0]} in {sel[1]}</b> <b>{cycle}</b>. "
     f"Its underlying demand averages <b>{level:,.0f} units a month</b>; the forecast restores its order cycle."
 )
 ui.kpis(

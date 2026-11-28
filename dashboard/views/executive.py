@@ -100,9 +100,20 @@ if units:  # the moments that explain the line (G3), placed on the selection's o
     if gap.max() > 0.03 * hd.mean():
         t = gap.idxmax()
         CH.callout(fig, t, hd[t], "stockouts: red is demand<br>that could not be shipped", ax=-20, ay=-46)
-    pre = at("2022-12-01")
+    winters = D.discoveries()["winters"]
+    winters = winters[~winters["forecast"]]
+    early = winters.loc[(winters["dec"] - winters["jan"]).idxmax()]
+    pre_month = pd.Timestamp(int(early["year"]) - 1, 12, 1)
+    pre = at(str(pre_month.date()))
     if pre:
-        CH.callout(fig, pre[0], pre[1], "Dec 2022: distributors buy<br>ahead of a 9% price rise", ax=10, ay=-60)
+        CH.callout(
+            fig,
+            pre[0],
+            pre[1],
+            f"{pre_month:%b %Y}: early orders<br>before a {early['increase']:g}% price rise",
+            ax=10,
+            ay=-60,
+        )
     ev_rows = f[f["customer_event"]]
     if len(ev_rows):
         t = pd.Timestamp(sorted(ev_rows["Date"].unique())[0])
@@ -112,11 +123,19 @@ if units:  # the moments that explain the line (G3), placed on the selection's o
     last = fm.iloc[-1]
     CH.end_label(fig, last["Date"], last["P50"], f"<b>{CH.fmt(last['P50'])}</b>", T.FORECAST)
     fig.update_layout(margin=dict(r=56))
+else:
+    last = fm.iloc[-1]
+    CH.end_label(fig, last["Date"], last["Revenue"], CH.fmt(last["Revenue"], "$"), T.FORECAST)
+    fig.update_layout(showlegend=False, margin=dict(r=105))
+    start = hm["Date"].min() if len(hm) else fm["Date"].min()
+    fig.update_xaxes(range=[start - pd.Timedelta(days=15), last["Date"] + pd.Timedelta(days=15)])
 ui.chart(fig)
 ui.source(
     "History is what customers requested (unshipped demand in red). Blue: the forecast (P50) with its P10–P90 "
     "range; hatched: the forecast window."
-    + ("" if units else " Revenue = P50 units × list price, including the announced January increases.")
+    if units
+    else "Grey: historical revenue. Blue: forecast revenue = P50 units × list price, including the announced January "
+    "increases. Hatched: the forecast window."
 )
 
 # ---------------------------------------------------------------- findings

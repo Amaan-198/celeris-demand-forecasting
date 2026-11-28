@@ -176,7 +176,8 @@ def reserve_top(fig) -> None:
         fig.update_layout(legend=dict(x=0, xanchor="left"))
         need = LEGEND_ROW
     else:
-        need = TOOLBAR_STRIP + (LEGEND_ROW if legend else 0)
+        title = (fig.layout.title.text or "").replace("<br/>", "<br>").replace("<br />", "<br>")
+        need = TOOLBAR_STRIP + 30 * title.count("<br>") + (LEGEND_ROW if legend else 0)
     if t < need:
         fig.update_layout(margin=dict(t=need))
 
@@ -185,9 +186,18 @@ def chart(fig, key: str | None = None, select: bool = False):
     """Plotly chart on the shared chrome. With ``select`` (needs ``key``) a click selects points
     and the selection event is returned."""
     if fig.layout.title.text:
+        title = fig.layout.title.text.replace("<br/>", "<br>").replace("<br />", "<br>")
+        breaks = title.count("<br>")
+        # Plotly positions a multiline title partly above the SVG with Source Serif's ascent.
+        # Place its baseline in pixels so the first line stays inside charts of different heights.
+        position = dict(y=1 - (12 + 14 * breaks) / (fig.layout.height or 450), yanchor="top") if breaks else {}
         fig.update_layout(
             title=dict(
-                x=0.012, xanchor="left", xref="container", font=dict(size=15, color=T.INK, family=T.SERIF, weight=600)
+                x=0.012,
+                xanchor="left",
+                xref="container",
+                font=dict(size=15, color=T.INK, family=T.SERIF, weight=600),
+                **position,
             )
         )
     reserve_top(fig)

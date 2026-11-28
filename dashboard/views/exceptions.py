@@ -1,3 +1,5 @@
+from textwrap import fill
+
 import streamlit as st
 
 import charts as CH
@@ -27,11 +29,17 @@ ui.kpis(
 
 cnt = table.loc[ex.index, EX.RULES].sum()
 cnt = cnt[cnt > 0].astype(int)
-event = ui.chart(
-    CH.ranked_bars(cnt, "Why series are flagged", color=T.AMBER, hover="%{y}: %{x:,} series"),
-    key="reasons",
-    select=True,
+fig = CH.ranked_bars(
+    cnt, "Why series are flagged", color=T.AMBER, hover="%{y}: %{x:,} series", height=70 + 40 * len(cnt)
 )
+fig.update_yaxes(
+    tickmode="array",
+    tickvals=cnt.index,
+    ticktext=[fill(s, width=32).replace("\n", "<br>") for s in cnt.index],
+    ticksuffix="",
+    ticklabelstandoff=14,
+)
+event = ui.chart(fig, key="reasons", select=True)
 ui.source(
     "Source: planner exception rules applied to pipeline history, forecast and anomaly register. "
     "A series can have several flags."
@@ -53,7 +61,8 @@ csv = out.copy()  # the download keeps plain numbers
 out["change"] = ui.num_text(out["change"] * 100, "{:+.1f}%")  # one decimal: -29.6% is not a 30% move
 out["run_rate"] = ui.num_text(out["run_rate"], "{:,.1f}")
 ui.table(
-    out.drop(columns="channel"),  # channel stays in the CSV; the table must fit the page width
+    # Keep the reason and units at stake visible before the secondary context on narrower screens.
+    out[["SKU_ID", "Region", "customer", "tags", "at_stake", "change", "run_rate", "fc_month", "family"]],
     14,
     column_config={
         "SKU_ID": st.column_config.TextColumn("SKU", width=75),

@@ -212,9 +212,7 @@ def wape_bias(d: pd.DataFrame, col: str, title: str) -> go.Figure:
     )
     fig.add_vline(x=0, line=dict(color=T.AXIS, width=1), row=1, col=2)
     fig.update_xaxes(tickformat=".0%", rangemode="tozero", showspikes=False, row=1, col=1)
-    fig.update_xaxes(
-        tickformat=".0%", range=[-lim, lim], showspikes=False, tickvals=[-t, 0, t], tickangle=0, row=1, col=2
-    )
+    fig.update_xaxes(tickformat=".0%", range=[-lim, lim], showspikes=False, tickvals=[-t, t], tickangle=0, row=1, col=2)
     fig.update_yaxes(ticksuffix="  ")
     fig.update_layout(title=title, height=70 + 34 * len(d), hovermode="closest", bargap=0.3)
     return fig
@@ -260,7 +258,7 @@ for col, y, title, color, fmt_ in [
         lo = min(d[y].min() * 1.25, -0.02)
         fig.update_yaxes(range=[lo, max(d[y].max() * 1.25, -lo * 0.25)])
     else:
-        fig.update_yaxes(rangemode="tozero")
+        fig.update_yaxes(range=[0, d[y].max() * 1.35])
     last = d.iloc[-1]
     CH.end_label(
         fig,
@@ -277,7 +275,7 @@ for col, y, title, color, fmt_ in [
         ahead = int(prebuy["h"].iloc[0])
         point = d[d["h"] == ahead]
         if len(point):
-            CH.callout(fig, ahead, point[y].iloc[0], "Dec 2022 pre-buy\nin this horizon", ax=24, ay=-35)
+            CH.callout(fig, ahead, point[y].iloc[0], "Dec 2022<br>pre-buy", ax=24, ay=-30)
     fig.update_layout(
         title=title,
         height=270,

@@ -329,9 +329,18 @@ def stockouts_with_meta() -> pd.DataFrame:
 
 
 # ------------------------------------------------------------------ shared filters
+@st.cache_data(show_spinner=False, max_entries=1)
+def _filter_values(version: tuple) -> pd.DataFrame:
+    """Only the distinct relationships needed by the cascading filters.
+
+    Loading full history and forecast copies for each of five controls causes needless allocation on
+    every page visit. Keep the same historical/customer relationships in a small cached projection.
+    """
+    return pd.concat([history()[FILTERS], forecast()[FILTERS]], ignore_index=True).drop_duplicates()
+
+
 def _options(col: str) -> list[str]:
-    h, f = history(), forecast()
-    base = pd.concat([h[FILTERS], f[FILTERS]])
+    base = _filter_values(version("panel", "train_clean", "forecast_detailed"))
     for c in FILTERS:  # cascade: earlier filters narrow later ones
         if c == col:
             break
