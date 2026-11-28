@@ -1,7 +1,8 @@
 .venv/
 __pycache__/
 *.pyc
-/data/
+/data/*
+!/data/raw/
 /student_data*/
 /outputs/*
 !/outputs/submissions/
@@ -12,6 +13,5 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
-/CLAUDE.md
 /.claude/
 /reports/problem_statement.pdf
