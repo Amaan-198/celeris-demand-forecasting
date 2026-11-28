@@ -77,3 +77,19 @@ def test_backorder_double_count():
     )
     b = C.backorder_double_count(p, so)
     assert b["identity_rows"] == 1 and b["unlisted_next"] == 1 and b["twice"] == 5
+
+
+def test_correction_rank_counts_kinds_not_repeats():
+    from celeris.analysis import anomalies as AN
+
+    reg = pd.DataFrame(
+        dict(
+            category=["data_error"] * 6,
+            SKU_ID=["A"] * 4 + ["B"] * 2,
+            Region=["R"] * 6,
+            Date_From=["2024-01"] * 6,
+            type=["master_conflict"] * 4 + ["units_scale", "date_format"],  # A: one issue repeated
+        )
+    )
+    r = AN.correction_rank(reg)
+    assert r.index[0] == ("B", "R") and r.loc[("B", "R"), "unit_kinds"] == 1 and r.loc[("A", "R"), "fixes"] == 4

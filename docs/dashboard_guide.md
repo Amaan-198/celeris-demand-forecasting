@@ -278,9 +278,9 @@ the context line also gives the number of rows), real events (stockouts, cycle c
 events: modelled, not removed), outliers (kept: unusual but no evidence of error), master-data conflicts
 (the SKU master contradicts the transactions).
 
-**Flagged points on a series.** Pick a series; the first one offered shows the most kinds of flag (fixed
-unit errors, a stockout, a cycle change, a lost account), and each option shows its number of events. The
-chart shows:
+**Flagged points on a series.** Pick a series; the page opens on the one that needed the most kinds of
+correction (counted by kind, so one issue repeated on every row does not dominate; ties go to more kinds of
+unit fix), and each option shows its number of fixes and of real events. The chart shows:
 
 - shipped units (grey line);
 - requested units in stockout months (red dotted line);

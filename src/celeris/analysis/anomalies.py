@@ -591,24 +591,15 @@ def evidence_table(register: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-SHOWCASE = {
-    "units_scale",
-    "units_sign",
-    "units_missing",
-    "stockout_listed",
-    "ordering_cycle_change",
-    "lost_account",
-    "customer_switch",
-    "one_off_order",
-    "outlier_high",
-    "holiday_shutdown",
-}
-
-
-def showcase_rank(register: pd.DataFrame) -> pd.Series:
-    """Series ranked for a first look: most different kinds of entry (fixed errors and real events),
-    then fewest entries in total (a readable chart)."""
-    r = register.dropna(subset=["SKU_ID", "Region"])
-    g = r.groupby(["SKU_ID", "Region"])["type"]
-    kinds = g.agg(lambda t: len(set(t) & SHOWCASE))
-    return (kinds * 1000 - g.size()).sort_values(ascending=False)
+def correction_rank(register: pd.DataFrame) -> pd.DataFrame:
+    """Series ranked by how much cleaning they needed: most different kinds of fixed data error, then most
+    kinds of fix to the units (the ones that change the line), then most unit fixes. Counting kinds rather
+    than entries keeps one repeated issue (e.g. a master-data conflict on every row) from dominating."""
+    e = register[(register["category"] == "data_error")].dropna(subset=["SKU_ID", "Region", "Date_From"])
+    if e.empty:
+        return pd.DataFrame(columns=["kinds", "unit_kinds", "unit_fixes", "fixes"])
+    units = e["type"].str.startswith("units")
+    g = e.groupby(["SKU_ID", "Region"]).agg(kinds=("type", "nunique"), fixes=("type", "size"))
+    u = e[units].groupby(["SKU_ID", "Region"]).agg(unit_kinds=("type", "nunique"), unit_fixes=("type", "size"))
+    g = g.join(u).fillna(0).astype(int)
+    return g.sort_values(["kinds", "unit_kinds", "unit_fixes", "fixes"], ascending=False)

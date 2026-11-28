@@ -43,7 +43,8 @@ ui.kpis(
 ui.section(
     "Flagged points on a series",
     "Crosses (✕) are data errors that were fixed, dots (●) real events that were modelled, diamonds (◆) unusual "
-    "months kept as they are; the legend gives the colours. The first series offered shows the most kinds of flag.",
+    "months kept as they are; the legend gives the colours. The series shown first needed the most kinds of "
+    "correction.",
 )
 series_reg = reg.dropna(subset=["SKU_ID", "Region", "Date_From"])
 rank = (
@@ -53,15 +54,15 @@ all_series = sorted(set(zip(h["SKU_ID"], h["Region"])))
 if not all_series:
     st.info("No series for this selection. Clear a filter to see more.")
     st.stop()
-show = AN.showcase_rank(reg)
-show = [k for k in show.index if k in set(all_series)]
+fixed = AN.correction_rank(reg)  # opens on the series that needed the most kinds of correction
+show = [k for k in fixed.index if k in set(all_series)]
 default = show[0] if show else (rank.index[0] if len(rank) else all_series[0])
 c1, _ = st.columns([1.3, 2])
 sel = c1.selectbox(
     "Series",
     all_series,
     index=all_series.index(default),
-    format_func=lambda k: f"{k[0]}, {k[1]} ({rank.get(k, 0)} events)",
+    format_func=lambda k: f"{k[0]}, {k[1]} ({fixed['fixes'].get(k, 0)} fixes, {rank.get(k, 0)} events)",
 )
 cats = list(CAT)  # the chart legend toggles categories
 
