@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import html
-import re
 
 import streamlit as st
 
@@ -86,7 +85,9 @@ def chapter(kicker: str, title: str, summary: str = "", anchor: str = "") -> Non
     a = f" id='{anchor}'" if anchor else ""
     st.markdown(
         f"<div class='chapter anchor'{a}><div class='k'>{html.escape(kicker)}</div>"
-        f"<div class='t'>{html.escape(title)}</div>" + (f"<div class='s'>{summary}</div>" if summary else "") + "</div>",
+        f"<div class='t'>{html.escape(title)}</div>"
+        + (f"<div class='s'>{summary}</div>" if summary else "")
+        + "</div>",
         unsafe_allow_html=True,
     )
 

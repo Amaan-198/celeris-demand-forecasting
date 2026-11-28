@@ -270,7 +270,7 @@ div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p
 [class*="st-key-note-"] [data-testid="stPageLink"] p { font-size: 0.84rem; color: %(blue)s; margin: 0;
                                                        line-height: var(--nl); }
 /* contents block (What the data hides): chapters with their numbered findings */
-.toc { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 28px;
+.toc { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 4px 40px;
        border-top: 2px solid %(ink)s; border-bottom: 1px solid %(rule)s; margin: 0.2rem 0 0.6rem 0;
        padding: 6px 0 12px 0; }
 .toc .part { font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: %(ink2)s;

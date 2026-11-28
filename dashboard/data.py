@@ -230,6 +230,59 @@ def _discoveries(version: tuple) -> dict:
     return out
 
 
+STORY_INPUTS = ("panel", "anomaly_register", "sku_master", "stockouts_clean", "backtest_rows", "events")
+
+
+def story() -> dict:
+    """Evidence for the v2 findings on *What the data hides* (whole data set, no filters), computed by
+    celeris/analysis/customers.py and cached until a pipeline stage rewrites an input."""
+    return _story(version(*STORY_INPUTS), window().last_actual)
+
+
+@st.cache_data(show_spinner="Measuring how customers behave ...", max_entries=1)
+def _story(version: tuple, last_actual: str) -> dict:
+    from celeris.analysis import customers as C
+    from celeris.features.drivers import PRICE_INCREASE
+
+    panel = load("panel")
+    panel = panel[panel["Date"] <= last_actual]
+    reg = load("anomaly_register")
+    ev = events()
+    lost = list(reg.loc[reg["type"] == "lost_account", ["SKU_ID", "Region"]].itertuples(index=False, name=None))
+
+    def customer_event(kind: str):
+        """The customer event of a kind ('temporary': has an end month; 'permanent': no end month)."""
+        e = ev[ev["Event_Type"] == "Customer Event"]
+        e = e[e["End_Month"].notna() == (kind == "temporary")]
+        e = e[e["Start_Month"] <= last_actual].sort_values("Start_Month")
+        if e.empty:
+            return None
+        r = e.iloc[-1]
+        cust, region = [x.strip() for x in r["Scope_Value"].split("|")]
+        return dict(customer=cust, region=region, start=r["Start_Month"], end=r["End_Month"], what=r["Description"])
+
+    out = dict(
+        losses=C.account_losses(panel, lost),
+        loss_profile=C.loss_profile(panel, lost),
+        prebuy=C.prebuy_by_channel(panel, PRICE_INCREASE),
+        successions=C.successions(panel, sku_master(), last_actual),
+        region_bias=C.region_month_bias(load("backtest_rows")),
+        aftermath=C.stockout_aftermath(panel),
+        unrecoverable=C.unrecoverable_rows(panel),
+        backorders=C.backorder_double_count(panel, stockouts()),
+        level=C.level_vs_shape(load("backtest_rows")),
+    )
+    strike, step = customer_event("temporary"), customer_event("permanent")
+    if strike:
+        out["strike"] = {
+            **strike,
+            **C.customer_event_effect(panel, strike["customer"], strike["region"], strike["start"], strike["end"]),
+        }
+    if step:
+        out["step"] = {**step, **C.capacity_step(panel, step["customer"], step["region"], step["start"])}
+    return out
+
+
 def zero_months() -> pd.DataFrame:
     """Zero-demand months with their cause and the filter columns (celeris/analysis/discoveries.py)."""
     return _zero_months(version("panel", "latent_demand", "anomaly_register", "train_clean"))

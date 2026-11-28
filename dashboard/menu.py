@@ -19,7 +19,7 @@ class Page:
 
 
 GROUPS: dict[str, list[Page]] = {
-    "Overview": [
+    "Start here": [
         Page(
             "executive",
             "Executive overview",
@@ -30,7 +30,7 @@ GROUPS: dict[str, list[Page]] = {
             "discoveries",
             "What the data hides",
             "lightbulb",
-            "Seven patterns found in the sales history, the evidence for each, and what it changed in the forecast.",
+            "Orders are not demand: what the sales history shows, why it matters and what to do, in four chapters.",
             False,
         ),
     ],
@@ -95,7 +95,7 @@ GROUPS: dict[str, list[Page]] = {
             "Move an indicator, the EV index or a price increase and see how the forecast responds.",
         ),
     ],
-    "Planning": [
+    "Plan": [
         Page(
             "procurement",
             "Procurement plan",

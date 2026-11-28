@@ -10,7 +10,65 @@ import plotly.graph_objects as go
 
 import theme as T
 
-LOST = "rgba(214,69,65,0.28)"
+LOST = T.rgba(T.RED, 0.30)
+
+
+def end_label(fig: go.Figure, x, y, text: str, color: str, row=None, col=None, xshift: int = 6, **kw) -> None:
+    """Direct label at the end of a line (G2): the series name and/or its last value, in its colour. Pass
+    ``xanchor="right"`` with a negative ``xshift`` to label the start of a line."""
+    rc = dict(row=row, col=col) if row else {}
+    kw = {"xanchor": "left", "align": "left", **kw}
+    fig.add_annotation(
+        x=x,
+        y=y,
+        text=text,
+        showarrow=False,
+        xshift=xshift,
+        font=dict(size=11.5, color=color, family=T.FONT),
+        **kw,
+        **rc,
+    )
+
+
+def callout(
+    fig: go.Figure, x, y, text: str, ax: float = 30, ay: float = -36, color: str = T.INK2, row=None, col=None, **kw
+) -> None:
+    """One callout on the moment that matters (G3): short text joined to the point by a thin leader line.
+    ``ax`` / ``ay`` place the text in pixels from the point."""
+    rc = dict(row=row, col=col) if row else {}
+    fig.add_annotation(
+        x=x,
+        y=y,
+        text=text,
+        showarrow=True,
+        arrowhead=0,
+        arrowwidth=0.8,
+        arrowcolor=T.INK2,
+        ax=ax,
+        ay=ay,
+        standoff=3,
+        align="left",
+        xanchor="left" if ax >= 0 else "right",
+        font=dict(size=11.5, color=color, family=T.FONT),
+        bgcolor=T.rgba(T.PAPER, 0.85),
+        **kw,
+        **rc,
+    )
+
+
+def tint_period(fig: go.Figure, start: str, end: str, row=None, col=None) -> None:
+    """Peach background tint over a highlighted period (palette role 9), whole months."""
+    rc = dict(row=row, col=col) if row else {}
+    a, b = pd.Period(start, "M"), pd.Period(end, "M")
+    fig.add_vrect(
+        x0=a.start_time - pd.Timedelta(days=15),
+        x1=b.start_time + pd.Timedelta(days=15),
+        fillcolor=T.PEACH,
+        opacity=0.45,
+        line_width=0,
+        layer="below",
+        **rc,
+    )
 
 
 def monthly(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
@@ -415,8 +473,9 @@ def calendar_legend(forecast: bool = True) -> str:
 
 
 def stockout_gap(s: pd.DataFrame, events: pd.DataFrame, height: int = 340) -> go.Figure:
-    """Requested against shipped units, summed over recorded stockout months, with the
-    supply-constraint periods from the events calendar as grey bands."""
+    """Requested against shipped units, summed over recorded stockout months (red requested, grey shipped,
+    the gap shaded), with the supply-constraint periods from the events calendar as grey bands. The caller's
+    headline names the two lines in their colours (G1), so there is no legend."""
     m = s.groupby("Date")[["Requested_Units", "Shipped_Units"]].sum().reset_index()
     m["dt"] = pd.to_datetime(m["Date"])
     fig = go.Figure()
@@ -437,28 +496,27 @@ def stockout_gap(s: pd.DataFrame, events: pd.DataFrame, height: int = 340) -> go
             name="Requested",
             mode="lines",
             fill="tonexty",
-            fillcolor="rgba(214,69,65,0.18)",
-            line=dict(color=T.STATUS["critical"], width=1.6),
+            fillcolor=LOST,
+            line=dict(color=T.RED, width=1.6),
             hovertemplate="%{y:,.0f} requested<extra></extra>",
         )
     )
     for e in events.query("Event_Type == 'Supply Constraint'").itertuples():
         a, b = pd.Period(e.Start_Month, "M"), pd.Period(e.End_Month, "M")
-        fig.add_vrect(x0=a.start_time, x1=b.end_time, fillcolor=T.GRID, opacity=0.7, line_width=0, layer="below")
-        fig.add_annotation(  # bottom of the band: the lines run through its upper part
+        fig.add_vrect(x0=a.start_time, x1=b.end_time, fillcolor=T.GRID, opacity=0.8, line_width=0, layer="below")
+        fig.add_annotation(  # top left of the band
             x=a.start_time,
-            y=0,
+            y=1,
             yref="paper",
             showarrow=False,
-            xanchor="left",
-            yanchor="bottom",
-            xshift=4,
-            yshift=4,
+            xanchor="right",
+            yanchor="top",
+            xshift=-6,
             text=f"{e.Scope_Value}<br>supply allocation<br>{a.strftime('%b %Y')} – {b.strftime('%b %Y')}",
-            align="left",
+            align="right",
             font=dict(size=11, color=T.INK2),
         )
-    fig.update_layout(height=height, yaxis=dict(rangemode="tozero"))
+    fig.update_layout(height=height, showlegend=False, yaxis=dict(rangemode="tozero"), xaxis=dict(type="date"))
     return fig
 
 
@@ -544,7 +602,7 @@ def pair_chart(
             x0=pd.Timestamp(a),
             x1=pd.Timestamp(b) + pd.offsets.MonthEnd(0),
             fillcolor=T.GRID if k % 2 == 0 else T.PAPER,
-            opacity=0.6,
+            opacity=0.55,
             line_width=0,
             layer="below",
         )
@@ -563,8 +621,8 @@ def pair_chart(
     ind = INDICATOR_SHORT.get(indicator, indicator)
     when = f"{lead} month{'s' if lead != 1 else ''} earlier" if lead else "same month"
     for col, name, color in [
-        ("demand", f"{family} demand", T.HISTORY),
-        ("indicator", f"{ind}, {when}", T.SERIES[1]),
+        ("demand", f"{family} demand", T.INK),
+        ("indicator", f"{ind}, {when}", T.FAMILY_COLORS[0]),
     ]:
         fig.add_trace(
             go.Scatter(
@@ -578,7 +636,12 @@ def pair_chart(
         )
     fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
     fig.update_layout(
-        title=title, height=height, hovermode="x unified", xaxis=dict(type="date"), yaxis=dict(title=None)
+        title=title,
+        height=height,
+        hovermode="x unified",
+        showlegend=not title,  # with a headline, the headline names the two lines (G1)
+        xaxis=dict(type="date"),
+        yaxis=dict(title=None),
     )
     return fig
 

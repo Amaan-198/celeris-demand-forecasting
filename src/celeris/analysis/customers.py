@@ -328,3 +328,18 @@ def backorder_double_count(panel: pd.DataFrame, stockouts: pd.DataFrame) -> dict
         twice=float(twice),
         share=float(twice / demand(panel).sum()),
     )
+
+
+# ---------------------------------------------------------------- what is left
+def level_vs_shape(rows: pd.DataFrame, col: str = "pred") -> dict:
+    """How much of the backtest error is each series' level: WAPE as scored, and WAPE if each series'
+    forecast were rescaled to its true total over the scored months (an oracle that fixes the level and
+    keeps the monthly shape). Also the spread (sd) of the series-total log error."""
+    g = rows.groupby(["origin", *KEY])
+    tot = g[["truth", col]].transform("sum")
+    scale = (tot["truth"] / tot[col]).where(tot[col] > 0, 1.0)
+    w = float((rows["truth"] - rows[col]).abs().sum() / rows["truth"].sum())
+    oracle = float((rows["truth"] - rows[col] * scale).abs().sum() / rows["truth"].sum())
+    t = g[["truth", col]].sum()
+    t = t[(t["truth"] > 0) & (t[col] > 0)]
+    return dict(wape=w, oracle=oracle, level_sd=float(np.log(t[col] / t["truth"]).std()))
