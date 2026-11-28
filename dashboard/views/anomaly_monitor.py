@@ -11,16 +11,21 @@ reg = D.apply(D.register())
 h = D.apply(D.history())
 
 CAT = {
-    "data_error": ("Data error, fixed", T.STATUS["critical"], "x"),
-    "real_event": ("Real event, modelled", T.SERIES[2], "circle"),
-    "statistical": ("Outlier, kept", T.AMBER, "diamond"),
-    "master_data": ("Master-data conflict", T.SERIES[6], "square"),
+    "data_error": ("Data error, fixed", T.AMBER, "x"),
+    "real_event": ("Real event, modelled", T.HISTORY, "circle"),
+    "statistical": ("Outlier, kept", T.INK, "diamond"),
+    "master_data": ("Master-data conflict", T.AMBER, "square"),
 }
 NICE = lambda t: t.replace("_", " ")  # noqa: E731
 KEY = ["SKU_ID", "Region"]
 
 fixed_rows = (
     reg[reg["category"] == "data_error"].dropna(subset=["Date_From"]).drop_duplicates(["Date_From", *KEY]).shape[0]
+)
+ui.summary(
+    f"<b>{len(reg):,} register entries</b> distinguish faulty records from real events. "
+    f"Data repairs touch <b>{fixed_rows:,} rows</b>; unusual orders stay in the history "
+    "unless there is evidence of an error."
 )
 ui.kpis(
     [
@@ -141,6 +146,10 @@ fig.update_layout(
     barmode="overlay",
 )
 ui.chart(fig)
+ui.source(
+    f"Source: anomaly register and cleaned history. {len(a):,} entries for this series; "
+    "marker shape identifies the category."
+)
 facts = reg[
     (reg["SKU_ID"] == sel[0])
     & (reg["Region"] == sel[1])

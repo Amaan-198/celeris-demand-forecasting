@@ -29,9 +29,13 @@ import menu  # noqa: E402
 WIDTH, SCALED = 1440, 1100
 
 
-def settle(page) -> None:
+def settle(page, file: str) -> None:
     """Wait until Streamlit has stopped running and the page has stopped growing."""
     page.wait_for_selector("[data-testid='stApp']", timeout=60_000)
+    # A stable height can be an intermediate result while an evidence function is still running.
+    # Wait for the last rendered element, rather than treating that pause as completion.
+    footer = ".st-key-next" if file != "downloads" else "[data-testid='stDownloadButton']"
+    page.wait_for_selector(footer, timeout=180_000)
     last = -1
     for _ in range(90):
         time.sleep(1.0)
@@ -59,13 +63,15 @@ def main() -> None:
         for f in files:
             page.set_viewport_size({"width": WIDTH, "height": 900})
             page.goto(f"{a.url}/{'' if f == 'executive' else f}")
-            settle(page)
+            settle(page, f)
             h = page.evaluate(
                 "(() => { const b = document.querySelector('[data-testid=stMainBlockContainer]');"
                 " const m = document.querySelector('[data-testid=stMain]');"
                 " return Math.max(b.getBoundingClientRect().top + b.scrollHeight, m ? m.scrollHeight : 0); })()"
             )
-            page.set_viewport_size({"width": WIDTH, "height": min(int(h) + 30, 9000)})
+            if h > 30000:
+                raise RuntimeError(f"{f} is taller than the capture limit ({h}px); capture in sections")
+            page.set_viewport_size({"width": WIDTH, "height": int(h) + 30})
             time.sleep(2.0)
             raw = out / f"{f}.raw.png"
             page.screenshot(path=str(raw))

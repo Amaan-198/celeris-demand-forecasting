@@ -76,7 +76,7 @@ def summary(text: str) -> None:
 def section(title: str, lede: str = "") -> None:
     """Section heading (states the finding) with an optional grey line. Without one, a spacer keeps the
     same gap below the heading (Streamlit's markdown has a negative bottom margin)."""
-    st.markdown(f"### {title}")
+    st.markdown(f"### {title}", unsafe_allow_html=True)
     st.markdown(f"<div class='lede'>{lede}</div>" if lede else "<div class='after-h'></div>", unsafe_allow_html=True)
 
 

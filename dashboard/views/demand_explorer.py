@@ -20,12 +20,20 @@ recent = h[h["Date"].between(lo, hi)]
 hist_keys = h.groupby(["SKU_ID", "Region"]).size().index
 n_series = len(hist_keys)
 n_ended = int((~hist_keys.isin(D.apply(D.forecast()).groupby(["SKU_ID", "Region"]).size().index)).sum())
+previous = h[h["Date"].between(w.shift(-24), w.shift(-13))]["Demand"].sum()
+recent_months = CH.monthly(recent, ["Demand"])
+ui.summary(
+    f"<b>{CH.fmt(recent['Demand'].sum())} units</b> of demand in the last year across <b>{n_series:,} series</b>. "
+    "Check order cycles and missing months before treating a quiet month as falling demand."
+)
 ui.kpis(
     [
-        (
-            "Demand, last 12 months",
-            CH.fmt(recent["Demand"].sum()) + "<small>units</small>",
-            f"{w.label(lo)} to {w.label(hi)}",
+        dict(
+            label="Demand, last 12 months",
+            value=CH.fmt(recent["Demand"].sum()) + "<small>units</small>",
+            delta=f"{recent['Demand'].sum() / previous - 1:+.1%} vs the previous year" if previous else "",
+            sub=f"{w.label(lo)} to {w.label(hi)}",
+            spark=ui.spark(recent_months["Demand"], [False] * max(len(recent_months) - 1, 0) + [True]),
         ),
         (
             "Series with history",
@@ -43,7 +51,7 @@ ui.kpis(
 
 # ---------------------------------------------------------------- drill-down
 ui.section(
-    "Where the volume is",
+    f"{CH.fmt(recent['Demand'].sum())} units of demand: drill from family to customer",
     "Area = demand over the last 12 months. Click a family to open it, the top bar to go back.",
 )
 level = st.segmented_control(
@@ -84,6 +92,7 @@ fig = go.Figure(
 )
 fig.update_layout(height=460, margin=dict(t=30, l=0, r=0, b=0))
 ui.chart(fig)
+ui.source("Source: reconstructed demand in the pipeline history, last 12 months; family colours stay fixed.")
 
 # ---------------------------------------------------------------- one SKU's lifecycle
 # the selection's monthly total is on the Executive overview; here the line only adds the SKU's lifecycle
@@ -113,6 +122,7 @@ if len(skus) == 1:
                 font=dict(size=11, color=T.INK2),
             )
     ui.chart(fig)
+    ui.source("Source: SKU master and reconstructed monthly demand. A gap is missing data, not zero demand.")
 else:
     ui.note("Select one SKU to see its monthly demand between launch and end of life.")
 
@@ -142,6 +152,9 @@ if len(cal) >= 12:
                 unsafe_allow_html=True,
             )
         ui.note(CH.calendar_legend(forecast=False))
+    ui.source(
+        "Source: pipeline demand indexed against each series' usual level; seasonal ratios, not raw order totals."
+    )
 else:
     st.info("Too little history in this selection for a calendar.")
 
@@ -177,6 +190,10 @@ if len(zm):
             )
     fig.update_layout(barmode="stack", height=280, hovermode="closest", xaxis=dict(showspikes=False), bargap=0.35)
     ui.chart(fig)
+    ui.source(
+        f"Source: pipeline panel and anomaly register; {len(zm):,} observed zero-order months "
+        "across the selected history."
+    )
 
 # ---------------------------------------------------------------- ordering pattern & lifecycle
 last = h.sort_values("Date").groupby(["SKU_ID", "Region"]).tail(1)
@@ -191,6 +208,7 @@ order = ["monthly", "every 2nd month", "quarterly", "2 of every 3 months"]
 v = tab["cycle"].value_counts().reindex(order[::-1]).dropna().astype(int)
 with c1:
     ui.chart(CH.ranked_bars(v, "Current ordering cycle", hover="%{y}: %{x:,} series", sort=False))
+    ui.source(f"Source: latest detected cycle for {len(tab):,} series in the pipeline history.")
 with c2:
     glyph = {"monthly": "■■■■■■", "every 2nd month": "■□■□■□", "quarterly": "■□□■□□", "2 of every 3 months": "■■□■■□"}
     st.markdown(

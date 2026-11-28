@@ -19,6 +19,11 @@ mom = D.insights("leadlag_mom.csv")
 mom = mom[mom["lag"] <= MAX_LEAD]
 ec = D.model_card().get("ev_coef_per_EVI_point", {})
 span = {k: k.replace("-", "–") for k in periods}
+ui.summary(
+    f"<b>{flips} of {len(p)} indicator links reverse direction</b> between periods; only <b>{same_lag}</b> "
+    "keep their lead time. Use economic indicators for scenario ranges; "
+    "the EV adoption index has a separate fitted effect."
+)
 ui.kpis(
     [
         ("Direction reverses", f"{flips} of {len(p)}", f"between {' and '.join(span.values())}"),
@@ -79,6 +84,7 @@ for a in fig.layout.annotations:
     a.update(font=dict(size=12.5, color=T.INK, family=T.FONT))
 fig.update_layout(height=450, hovermode="closest", margin=dict(t=52, b=10))
 ui.chart(fig)
+ui.source("Source: pipeline lead/lag stability output. Each cell states the correlation and selected lead in months.")
 ui.method(
     "Demand: each family's monthly demand index (series levels and month-of-year removed), as a 12-month change. "
     "Indicators: 12-month change (log change for indices). For every family × indicator pair the lead with the "
@@ -108,11 +114,22 @@ else:
     fi = D.load("family_index")
     fi = fi.set_index(fi.columns[0])
     pc = X.pair_changes(fi, D.macro(), fam, ind, lead)
-    ui.chart(CH.pair_chart(pc, X.period_corr(pc, PERIODS), fam, ind, lead, ""))
+    correlations = X.period_corr(pc, PERIODS)
+    ui.chart(
+        CH.pair_chart(
+            pc,
+            correlations,
+            fam,
+            ind,
+            lead,
+            f"{T.span(fam, T.INK)} and {T.span(short[ind], T.FAMILY_COLORS[0])} · lead {lead} months",
+        )
+    )
+    ui.source("Source: pipeline family index and macro indicators; period correlations are written on the chart.")
 
 # ---------------------------------------------------------------- EV
 ui.section(
-    "EV parts move with the EV adoption index, ICE parts against it",
+    f"{T.span('EV parts', T.EV)} move with the EV adoption index, {T.span('ICE parts', T.ICE)} against it",
     "Monthly demand of EV and ICE parts relative to Universal parts (each series against its own average, so new "
     "SKUs do not count as growth), plotted against the index for the same month. How this plays out over time and "
     "in the forecast window is on What the data hides.",
@@ -138,6 +155,7 @@ with c1:
         )
     fig.update_layout(
         height=340,
+        showlegend=False,
         hovermode="closest",
         xaxis=dict(title="EV adoption index", showspikes=False),
         yaxis=dict(
@@ -147,13 +165,24 @@ with c1:
             ticktext=["0.4×", "0.6×", "0.8×", "1×", "1.25×", "1.6×"],
         ),
     )
+    last = evi.iloc[-1]
+    for col, name, color in [("EV_vs_Universal", "EV", T.EV), ("ICE_vs_Universal", "ICE", T.ICE)]:
+        CH.callout(
+            fig,
+            last["EV_Adoption_Index"],
+            last[col] / np.log(10),
+            f"{name} {np.exp(last[col]):.2f}× Universal",
+            ax=-28,
+            ay=-30,
+            color=color,
+        )
     ui.chart(fig)
+    ui.source("Source: pipeline EV index analysis; each dot is one historical month, with the latest month labelled.")
 with c2:
     st.markdown(
         f"<div class='lede'>The forecast uses this relation directly: EV parts {ec.get('EV', 0):+.1%} and ICE parts "
         f"{ec.get('ICE', 0):+.1%} for each point of the index, which is given through the forecast window. Because "
-        "the index levels off, EV growth slows instead of compounding. Per-SKU trend lines, which keep "
-        "extrapolating, were tested and rejected (backtest error 36–37%).</div>",
+        "the index levels off, EV growth slows instead of compounding.</div>",
         unsafe_allow_html=True,
     )
     st.page_link("views/discoveries.py", label="What the data hides", icon=":material/lightbulb:")

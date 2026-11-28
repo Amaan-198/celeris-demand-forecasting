@@ -194,6 +194,11 @@ extract (amber dot) to the number after cleaning (graphite dot), on a log scale.
 spelling, format or typo variant of a real one. The notes beside it count reloaded rows, rows with no
 units and rows with no region, and say what was done with each.
 
+**One ERP migration explains the missing units.** All 380 unrecoverable rows are Latin America
+Aftermarket (81–83 per month) and Export (44–45 per month), March–May 2023. A small table gives each
+channel and month. These stay missing, never zero; this is one closed data incident, not recurring demand.
+The evidence covers the whole data set independently of the page filters.
+
 **Raw vs clean** (heading: the number of kinds of error). One row per kind of data error, largest first:
 how many rows had it (bar), and one real record showing the raw value as delivered next to the clean
 value. Examples are records loaded once (so the raw row is unambiguous) and, where possible, records where
@@ -268,8 +273,8 @@ chart shows:
 - requested units in stockout months (red dotted line);
 - months with no units recorded as light grey bands (*Units missing (not zero)*); the line breaks there,
   and hovering the band gives the register's reason;
-- one marker per flagged point: red ✕ data error (fixed), green ● real event (modelled), amber ◆
-  outlier (kept), violet ■ master-data conflict.
+- one marker per flagged point: amber ✕ data error (fixed), grey ● real event (modelled), near-black ◆
+  outlier (kept), amber ■ master-data conflict. Shapes distinguish categories without extra colours.
 
 Hover a marker for its type, reason and action (unit fixes also give the value as recorded); click a legend
 entry to hide a category. Amber-ruled notes under the chart state the series' ordering-cycle changes,
@@ -298,14 +303,16 @@ Demo: hover the dotted stockout segment, then the lost-account months at the end
 those months (shipped ÷ (requested + carried in)); units never shipped and their share of what was
 asked for; units back-ordered (shipped a month late).
 
-**Requested against shipped** (heading: share of requested units the stockouts hid). Monthly totals
-over stockout months only: requested (red line), shipped (graphite line), and the shaded gap between
-them. Supply-constraint periods from the events calendar are grey bands with their label at the bottom
-(the 2021–22 semiconductor allocation for Electrical Assemblies dominates).
+**Shortfall by recorded cause.** Sorted horizontal bars of units never shipped (red) and shipped a
+month late (grey), with values labelled; hover gives the number of months. The line beside it names the
+main cause and family, and the share shipped late. A second ranked bar chart shows lost units by family.
+The requested-versus-shipped timeline lives on *What the data hides*, so this page focuses on where to act.
 
-**Shortfall by recorded cause.** Units never shipped (red) and shipped a month late (light blue) per
-recorded reason; hover gives the number of months. The line beside it names the main cause and family,
-and the share of the shortfall that was shipped late.
+**Backorders counted twice.** Across the full data set, 13.3k units (0.11% of reconstructed demand) are
+counted twice when a backorder arrives in a following month absent from the stockout file. The what/why/do
+block explains the accounting and the planned correction. The current forecast and backtest keep their
+existing truth definition; the correction is a later model item. Method gives the accounting identity
+and the bound by next-month shipments. This evidence is independent of page filters.
 
 **All recorded stockout months** (collapsed). Month, SKU, region, family, requested, carried in,
 shipped, back-ordered, lost, fill rate (grey bar; blank when nothing was requested), days out of stock and

@@ -41,11 +41,20 @@ err["group"] = err.apply(group_of, axis=1)
 fixes = reg[reg["category"] == "data_error"]
 touched = fixes.dropna(subset=["Date_From"]).drop_duplicates(["Date_From", "SKU_ID", "Region"]).shape[0]
 n_hist = len(clean)
+ui.summary(
+    f"The extract has <b>{s['raw_train_rows']:,} rows</b>; cleaning leaves <b>{s['clean_train_rows']:,}</b>. "
+    "Repair the records before reading changes in orders as changes in demand."
+)
 
 ui.kpis(
     [
         ("Raw rows in the extract", f"{s['raw_train_rows']:,}", "train.csv as delivered"),
-        ("Clean rows", f"{s['clean_train_rows']:,}", "one per month × SKU × region"),
+        dict(
+            label="Clean rows",
+            value=f"{s['clean_train_rows']:,}",
+            delta=f"{s['clean_train_rows'] - s['raw_train_rows']:+,} vs the delivered extract",
+            sub="one per month × SKU × region",
+        ),
         ("Rows corrected", f"{touched:,}", f"<b>{len(fixes):,}</b> fixes in the anomaly register"),
         ("Issue types found", f"{len(err)}", f"across {err['file'].nunique()} files"),
     ]
@@ -64,7 +73,8 @@ keys = set(zip(clean["SKU_ID"], clean["Region"]))
 rank = [k for k in CE.unit_fix_series(D.apply(D.load("train_clean")), ru).index if k in keys]
 if rank:
     ui.section(
-        f"{n_units:,} rows had wrong or missing units: left in, each would read as a real rise or fall in demand",
+        f"{n_units:,} rows had wrong or missing units: "
+        f"{T.span('as delivered', T.AMBER)} and {T.span('clean', T.HISTORY)} tell different stories",
         "One series as the extract delivered it and after cleaning. Units were checked against revenue ÷ list price: "
         "a power-of-ten slip, a sign error or a blank that revenue can fill is fixed; a value that reconciles is "
         "kept, however unusual.",
@@ -120,11 +130,19 @@ if rank:
         )
     )
     fig.add_hline(y=0, line=dict(color=T.AXIS, width=1))
-    fig.update_layout(height=320, hovermode="closest", xaxis=dict(type="date"), yaxis=dict(title=None))
+    for r in cs.assign(reason=why).loc[fixed].drop_duplicates("reason").head(2).itertuples():
+        CH.callout(fig, pd.Timestamp(r.Date), r.Units_Sold, r.reason.replace(", ", "<br>"), ax=20, ay=-42)
+    fig.update_layout(
+        height=350, showlegend=False, hovermode="closest", xaxis=dict(type="date"), yaxis=dict(title=None)
+    )
     ui.chart(fig)
-    ui.note(
+    ui.source(
         "Amber: the extract as delivered (a break where units were blank). Graphite: after cleaning. Circles mark "
         "the fixed months; hover one for the recorded value and the fix."
+    )
+    ui.method(
+        "Source: cleaned sales and raw unit records. Unit repairs require agreement with revenue ÷ list price; "
+        "unusual values that reconcile are retained. Callouts mark two of the repaired months."
     )
 
 # ---------------------------------------------------------------- before / after
@@ -147,7 +165,8 @@ ba = pd.DataFrame(
     ]
 )
 ui.section(
-    f"Cleaning collapsed {ba['raw'].sum():,} distinct labels to {ba['clean'].sum():,}",
+    f"Cleaning collapsed {T.span(f'{ba.raw.sum():,} raw labels', T.AMBER)} "
+    f"to {T.span(f'{ba.clean.sum():,} clean labels', T.INK)}",
     "Every extra value was a spelling, format or typo variant of a real one.",
 )
 c1, c2 = st.columns([2.2, 1], gap="large")
@@ -192,11 +211,13 @@ with c1:
     )
     fig.update_layout(
         height=290,
+        showlegend=False,
         hovermode="closest",
         yaxis=dict(ticksuffix="  "),
         xaxis={**CH.log_axis("distinct values (log scale)"), "range": [np.log10(2), np.log10(6000)]},
     )
     ui.chart(fig)
+    ui.source("Source: raw extract profile and cleaned sales. Both ends are labelled; the axis is logarithmic.")
 with c2:
     st.markdown(
         f"""
@@ -207,6 +228,36 @@ recovered; otherwise the row is treated as <i>missing</i>, never as a zero order
 <b>{raw["columns"]["Region"]["missing"]:,}</b> rows had no region; it was inferred from the SKU and customer.
 </div>""",
         unsafe_allow_html=True,
+    )
+
+# ---------------------------------------------------------------- missing units: one closed ERP incident
+missing = D.story()["unrecoverable"]
+if len(missing):
+    total = int(missing["rows"].sum())
+    dates = sorted(missing["Date"].unique())
+    regions = ", ".join(sorted(missing["Region"].unique()))
+    channels = ", ".join(sorted(missing["Sales_Channel"].unique()))
+    ui.section(f"All {total:,} unrecoverable rows belong to one ERP migration")
+    ui.wwd(
+        f"The missing units are confined to <b>{regions}</b>, <b>{channels}</b>, "
+        f"from <b>{pd.Period(dates[0], 'M'):%b %Y}</b> to <b>{pd.Period(dates[-1], 'M'):%b %Y}</b>.",
+        "A missing transaction would create a false demand collapse if it were read as a zero order.",
+        "Keep these units missing. The incident ends with the migration; do not project a recurring dip.",
+        "One documented data incident.",
+    )
+    ui.text_table(
+        missing.pivot_table(index="Sales_Channel", columns="Date", values="rows", aggfunc="sum")
+        .fillna(0)
+        .astype(int)
+        .rename_axis("Channel")
+        .reset_index()
+    )
+    ui.source(
+        "Source: pipeline panel rows flagged units_missing; grouped across the full data set, independent of filters."
+    )
+    ui.method(
+        "Rows present in the extract whose units cannot be recovered are counted here. Deleted rows are a "
+        "separate issue and are excluded. The dates and scope match the ERP migration in the events calendar."
     )
 
 # ---------------------------------------------------------------- raw vs clean

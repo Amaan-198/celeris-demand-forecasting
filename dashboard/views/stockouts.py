@@ -14,6 +14,11 @@ if s.empty:
     st.stop()
 
 req = s["Requested_Units"].sum() + s["Carried_In_Units"].sum()
+ui.summary(
+    f"<b>{CH.fmt(s['Lost_Units'].sum())} units</b> were never shipped "
+    f"across <b>{len(s):,} recorded stockout months</b>. "
+    "Use requests to estimate demand and lost units to value the supply risk."
+)
 ui.kpis(
     [
         ("Stockout months recorded", f"{len(s):,}", f"plus <b>{len(sus)}</b> suspected but unrecorded"),
@@ -31,18 +36,17 @@ ui.kpis(
     ]
 )
 
-ui.section(
-    f"Stockouts hid {s['Lost_Units'].sum() / req:.0%} of requested units; the forecast learns from requests",
-    "Months with a recorded stockout only. Grey bands: supply constraints from the events calendar.",
-)
-ui.chart(CH.stockout_gap(s, D.events()))
-
 r = (
     s.groupby("Reason")
     .agg(months=("Date", "size"), lost=("Lost_Units", "sum"), bo=("Backordered_Units", "sum"))
     .sort_values("lost")
 )
 top = r["lost"].idxmax() if len(r) else None
+ui.section(
+    f"{T.span('Lost units', T.RED)} are {s['Lost_Units'].sum() / req:.0%} of requests in recorded stockout months",
+    f"{T.span('Red: never shipped', T.RED)}; {T.span('grey: shipped a month late', T.HISTORY)}. "
+    "The story page shows requested versus shipped over time; here the causes and families show where to act.",
+)
 c1, c2 = st.columns([1.4, 1], gap="large", vertical_alignment="center")
 with c1:
     fig = go.Figure()
@@ -52,7 +56,9 @@ with c1:
             y=r.index,
             orientation="h",
             name="Never shipped",
-            marker=dict(color=T.STATUS["critical"]),
+            marker=dict(color=T.RED),
+            text=[CH.fmt(v) for v in r["lost"]],
+            textposition="auto",
             customdata=r["months"],
             hovertemplate="%{y}<br>%{x:,.0f} units never shipped, in %{customdata} months<extra></extra>",
         )
@@ -63,7 +69,9 @@ with c1:
             y=r.index,
             orientation="h",
             name="Shipped a month late",
-            marker=dict(color=T.SOFT),
+            marker=dict(color=T.HISTORY_LIGHT),
+            text=[CH.fmt(v) for v in r["bo"]],
+            textposition="auto",
             hovertemplate="%{y}<br>%{x:,.0f} units shipped a month late<extra></extra>",
         )
     )
@@ -74,8 +82,10 @@ with c1:
         hovermode="closest",
         yaxis=dict(ticksuffix="  "),
         legend=dict(traceorder="normal"),
+        showlegend=False,
     )
     ui.chart(fig)
+    ui.source("Source: cleaned stockout file; requested + carried in = shipped + backordered + lost.")
 with c2:
     if top is not None and r["lost"].sum() > 0:
         fam = s.groupby("Product_Family")["Lost_Units"].sum().sort_values(ascending=False)
@@ -89,6 +99,28 @@ with c2:
             text += f", and <b>{fam.index[0]}</b> for {fam.iloc[0] / fam.sum():.0%} by family"
         text += f". Of the shortfall, {late:.0%} was shipped a month late; the rest was never shipped."
         st.markdown(f"<div class='lede'>{text}</div>", unsafe_allow_html=True)
+
+fam = s.groupby("Product_Family")["Lost_Units"].sum()
+ui.chart(CH.ranked_bars(fam, "Units never shipped, by product family", color=T.RED))
+ui.source("Source: recorded stockout months only; these are lost units, excluding backorders.")
+
+# ---------------------------------------------------------------- accounting finding (whole data set)
+bo = D.story()["backorders"]
+ui.section(f"The demand reconstruction counts {CH.fmt(bo['twice'])} backordered units twice")
+ui.wwd(
+    f"Across the full data set, <b>{bo['share']:.2%} of reconstructed demand</b> is counted twice when a "
+    "backorder is shipped in a following month that is absent from the stockout file.",
+    "Replacing shipments with requested units fixes the stockout month, but the following sales row still "
+    "includes the delayed units. Adding both overstates demand slightly.",
+    "Subtract that carry-over in the next model version. The current forecast and backtest "
+    "retain the same truth definition.",
+)
+ui.method(
+    f"Source: full pipeline panel and cleaned stockout file, independent of page filters. "
+    f"The file balances in {bo['identity_rows']:,} of {bo['rows']:,} rows: requested + carried in = "
+    "shipped + backordered + lost. For an unlisted next month, the double count is the lesser of the "
+    "previous backorder and that month's shipped units; missing next-month units contribute zero."
+)
 
 tab = s.sort_values(["Lost_Units", "Backordered_Units", "Date"], ascending=[False, False, True]).drop(
     columns=["Customer_Name", "Sales_Channel", "Fill_Rate_Pct"]
