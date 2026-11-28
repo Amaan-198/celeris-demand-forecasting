@@ -236,3 +236,23 @@ def biggest_mover(
         if best is None or abs(chg[k]) > abs(best[1]):
             best = (f"{k} parts" if d == "Powertrain" else str(k), float(chg[k]))
     return best
+
+
+def lost_accounts(forecast: pd.DataFrame, warning: pd.DataFrame | None = None) -> Finding | None:
+    """Lost accounts in the selection (forecast set to zero) and, from ``customers.account_losses``, how
+    often two missed months in a row were the end for a monthly buyer."""
+    n = int(forecast.loc[forecast["lost_account"], KEY].drop_duplicates().shape[0]) if len(forecast) else 0
+    if n == 0:
+        return None
+    tail = ""
+    if warning is not None and 2 in set(warning["missed"]):
+        r = warning.set_index("missed").loc[2]
+        tail = (
+            f"; the warning is a missed order: a monthly buyer that misses two months running never comes back "
+            f"in {int(r['gone'])} of {int(r['runs'])} cases"
+        )
+    return Finding(
+        f"{n} lost account{'s' if n > 1 else ''}",
+        f"stopped at full volume, with no decline before{tail}.",
+        "discoveries",
+    )

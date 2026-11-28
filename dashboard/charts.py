@@ -87,10 +87,11 @@ def _range_buttons() -> dict:
         x=0,
         y=1.02,
         yanchor="bottom",
-        bgcolor=T.GRID,
-        activecolor="#cfdcf0",
+        bgcolor=T.SURFACE,
+        activecolor=T.BAND_SOLID,
         font=dict(size=11, color=T.INK2),
-        bordercolor="#e6eae8",
+        bordercolor=T.RULE,
+        borderwidth=1,
     )
 
 
@@ -536,12 +537,15 @@ def mix_change(hist: pd.DataFrame, fc: pd.DataFrame, dims: list[tuple[str, str, 
         d["share"] = d["fc"] / d["fc"].sum()
         names = [short.get(k, k) for k in d.index]
         text = ["new" if pd.isna(x) else "0%" if abs(x) < 0.005 else f"{x:+.0%}" for x in d["chg"]]
+        mover = d["chg"].abs().idxmax() if d["chg"].notna().any() else None  # the panel's biggest change (G4)
         fig.add_trace(
             go.Bar(
                 x=d["fc"],
                 y=names,
                 orientation="h",
-                marker=dict(color=T.FORECAST, line=dict(width=0)),
+                marker=dict(
+                    color=[T.FORECAST_FILL if k == mover else T.HISTORY_LIGHT for k in d.index], line=dict(width=0)
+                ),
                 text=text,
                 textposition="outside",
                 cliponaxis=False,
@@ -559,7 +563,7 @@ def mix_change(hist: pd.DataFrame, fc: pd.DataFrame, dims: list[tuple[str, str, 
                 x=d["now"],
                 y=names,
                 mode="markers",
-                marker=dict(symbol="line-ns", size=16, line=dict(width=2.5, color=T.HISTORY)),
+                marker=dict(symbol="line-ns", size=16, line=dict(width=2, color=T.INK2)),
                 showlegend=False,
                 hoverinfo="skip",
             ),

@@ -3,6 +3,7 @@ import streamlit as st
 
 import charts as CH
 import data as D
+import theme as T
 import ui
 from celeris.analysis import findings as FD
 from celeris.evaluation.backtest import bias, wape
@@ -40,37 +41,82 @@ fm["Date"] = pd.to_datetime(fm["Date"])
 # ---------------------------------------------------------------- headline
 f_units, f_rev = fm["P50"].sum(), fm["Revenue"].sum()
 prev = hm[hm["Date"] > hm["Date"].max() - pd.DateOffset(months=w.months)]
-chg = lambda a, b: f"<b>{(a / b - 1) * 100:+.1f}%</b> vs the previous {w.months} months" if b else "no history"  # noqa: E731
-ui.kpis(
-    [
-        (
-            f"Forecast demand, {w.label()} – {w.label(w.end)}",
-            CH.fmt(f_units) + "<small>units</small>",
-            chg(f_units, prev["Demand"].sum()),
-            True,
-        ),
-        ("Forecast revenue", CH.fmt(f_rev, "$"), chg(f_rev, prev["Revenue_USD"].sum())),
-        (
-            "Likely range (P10 – P90)",
-            f"{CH.fmt(fm['P10'].sum())} – {CH.fmt(fm['P90'].sum())}",
-            f"from {fm['band_method'].iloc[0]}",
-        ),
-        (
-            "Backtest error (WAPE)",
-            f"{wape(bt.truth, bt.pred):.1%}" if len(bt) else "–",
-            f"bias <b>{bias(bt.truth, bt.pred):+.1%}</b>; repeating last year scores "
-            f"{wape(bt.truth, bt.pred_seasonal_naive):.1%}"
-            if len(bt)
-            else "no backtest history",
-        ),
-    ]
+pct = lambda a, b: f"{(a / b - 1) * 100:+.1f}%" if b else ""  # noqa: E731
+vs = f" vs the previous {w.months} months"
+ui.summary(
+    f"Customers are expected to need <b>{CH.fmt(f_units)} units</b> from {w.label()} to {w.label(w.end)}, "
+    + (f"<b>{pct(f_units, prev['Demand'].sum())}</b> on the previous {w.months} months, " if len(prev) else "")
+    + f"likely between {CH.fmt(fm['P10'].sum())} and {CH.fmt(fm['P90'].sum())}."
 )
+hist_months = prev["Demand"].tolist()
+cards = [
+    dict(
+        label=f"Forecast demand, {w.label()} – {w.label(w.end)}",
+        value=CH.fmt(f_units) + "<small>units</small>",
+        delta=(pct(f_units, prev["Demand"].sum()) + vs) if len(prev) else "",
+        sub="P50: the middle forecast, as likely to be above as below",
+        lead=True,
+        spark=ui.spark(hist_months + fm["P50"].tolist(), [False] * len(hist_months) + [True] * len(fm)),
+    ),
+    dict(
+        label="Forecast revenue",
+        value=CH.fmt(f_rev, "$"),
+        delta=(pct(f_rev, prev["Revenue_USD"].sum()) + vs) if len(prev) else "",
+        sub="P50 units × list price, with the announced January increases",
+    ),
+    dict(
+        label="Likely range (P10 – P90)",
+        value=f"{CH.fmt(fm['P10'].sum())} – {CH.fmt(fm['P90'].sum())}",
+        sub="8 in 10 outcomes fall in this range, judged on past forecast errors of the same total",
+    ),
+]
+if len(bt):
+    e, en = wape(bt.truth, bt.pred), wape(bt.truth, bt.pred_seasonal_naive)
+    cards.append(
+        dict(
+            label="Backtest error (WAPE)",
+            value=f"{e:.1%}",
+            delta=f"{(e - en) * 100:+.1f} pts vs repeating last year ({en:.1%})",
+            sub=f"WAPE: the average miss as a share of demand, on past years replayed; bias <b>"
+            f"{bias(bt.truth, bt.pred):+.1%}</b>",
+        )
+    )
+ui.kpis(cards)
 
 measure = st.segmented_control("Measure", ["Units", "Revenue"], default="Units", label_visibility="collapsed")
-ui.chart(CH.timeline(hm, fm, "revenue" if measure == "Revenue" else "units", height=400))
-ui.note(
-    "History is requested demand: the red sliver is what stockouts kept from shipping. Revenue = P50 units × "
-    "list price, including the announced 1-January increases."
+units = measure != "Revenue"
+fig = CH.timeline(hm, fm, "units" if units else "revenue", height=420)
+if units:  # the moments that explain the line (G3), placed on the selection's own values
+    hd = hm.set_index("Date")["Demand"]
+
+    def at(month: str):
+        t = pd.Timestamp(month)
+        return (t, float(hd[t])) if t in hd.index else None
+
+    covid = hd[(hd.index >= "2020-03-01") & (hd.index <= "2020-06-01")]
+    if len(covid) and covid.min() < 0.8 * hd[(hd.index >= "2019-01-01") & (hd.index < "2020-03-01")].mean():
+        CH.callout(fig, covid.idxmin(), covid.min(), "COVID-19 lockdowns", ax=30, ay=24)
+    gap = (hm.set_index("Date")["Demand"] - hm.set_index("Date")["Units_Sold"]).fillna(0)
+    if gap.max() > 0.03 * hd.mean():
+        t = gap.idxmax()
+        CH.callout(fig, t, hd[t], "stockouts: red is demand<br>that could not be shipped", ax=-20, ay=-46)
+    pre = at("2022-12-01")
+    if pre:
+        CH.callout(fig, pre[0], pre[1], "Dec 2022: distributors buy<br>ahead of a 9% price rise", ax=10, ay=-60)
+    ev_rows = f[f["customer_event"]]
+    if len(ev_rows):
+        t = pd.Timestamp(sorted(ev_rows["Date"].unique())[0])
+        y = float(fm.set_index("Date").loc[t, "P50"])
+        cust = ev_rows["Customer_Name"].iloc[0].split()[0]
+        CH.callout(fig, t, y, f"{cust} retooling", ax=-10, ay=48)
+    last = fm.iloc[-1]
+    CH.end_label(fig, last["Date"], last["P50"], f"<b>{CH.fmt(last['P50'])}</b>", T.FORECAST)
+    fig.update_layout(margin=dict(r=56))
+ui.chart(fig)
+ui.source(
+    "History is what customers requested (unshipped demand in red). Blue: the forecast (P50) with its P10–P90 "
+    "range; hatched: the forecast window."
+    + ("" if units else " Revenue = P50 units × list price, including the announced January increases.")
 )
 
 # ---------------------------------------------------------------- findings
@@ -80,8 +126,9 @@ found = [
     x
     for x in [
         FD.ordering_cycles(h),
-        FD.shutdowns(h, ev),
         FD.hidden_demand(D.apply(D.stockouts_with_meta())),
+        FD.lost_accounts(f, D.story()["losses"]["warning"]),
+        FD.shutdowns(h, ev),
     ]
     if x is not None
 ]
@@ -119,7 +166,7 @@ ui.section(
         if mover
         else ""
     ),
-    "Blue bars: average monthly units in the forecast window; black ticks: the last 12 months; the label is the "
-    "change. Each panel has its own scale. Hover a bar for its share of the forecast.",
+    "Bars: average monthly units in the forecast window, the largest change in each panel in blue; ticks: the "
+    "last 12 months; the label is the change. Each panel has its own scale.",
 )
 ui.chart(CH.mix_change(h_last, f, dims))
