@@ -42,7 +42,7 @@ These conventions hold on every page, so they are explained once here.
 | Element | Meaning |
 |---|---|
 | **Diagonal hatching over a date range** | The forecast window (Nov 2026 – May 2028), labelled *Forecast* or *Given*. Hatching is the drafting convention for a projection; it appears on every chart that reaches into the forecast. |
-| **Graphite line or bars** | History. Demand is *unconstrained*: requested units where a stockout was recorded, shipped units otherwise. Grey bars are history or counts of data. |
+| **Grey line or bars** | History. Demand is *unconstrained*: requested units where a stockout was recorded, shipped units otherwise. Grey bars are history or counts of data. |
 | **Blue** | In charts, the forecast: P50 line or bars, and blue figures in the KPI cards. Interface controls (selected buttons, links) use the same blue accent. |
 | **Light blue band / whiskers / bars** | Forecast uncertainty: P10–P90 band or whiskers, or the buffer above P50. Non-final methods in the accuracy comparison are grey. Aggregate ranges come from backtest errors *of that aggregate*, not from summing row ranges. |
 | **Thin red sliver under history** | Stockout shortfall: demand that shipments missed. Red lines are requested units in stockout months. |
@@ -94,7 +94,7 @@ data and what does it mean?
 | Likely range (P10 – P90) | The range for the selection's total, from the backtest errors of that same aggregate (the context line says which method was used). |
 | Backtest error (WAPE) | Error of the final model in the rolling-origin backtest, with its bias and the seasonal-naive score ("repeating last year") for comparison. |
 
-**History and forecast timeline.** One line from 2019 into the forecast: graphite history (demand),
+**History and forecast timeline.** One line from 2019 into the forecast: grey history (demand),
 blue P50 forecast in the hatched window, light blue P10–P90 band, and the red stockout sliver.
 *Units / Revenue* (above the chart) switches the measure; the band is shown for units only.
 *3Y / 5Y / All* (top left of the chart) set the time range. Hover shows each month's values. The note
@@ -197,13 +197,13 @@ recovered stay missing (never zero), and stockout months without a sales row are
 
 **One series as delivered and after cleaning** (heading: how many rows had wrong or missing units). Pick a
 series with fixed units (the one with the most kinds of fix is first). Amber: the units as the extract
-delivered them (a break where they were blank); graphite: after cleaning; circles mark the fixed months,
+delivered them (a break where they were blank); grey: after cleaning; circles mark the fixed months,
 and hover gives the recorded value and the fix. Units were checked against revenue ÷ list price: a
 power-of-ten slip, a sign error or a blank that revenue can fill is fixed; a value that reconciles is kept.
 
 **Distinct values, raw and clean** (heading: total distinct labels before and after). For each key field
 (sales channel, region, customer, SKU, date) a dumbbell from the number of distinct values in the raw
-extract (amber dot) to the number after cleaning (graphite dot), on a log scale. Every extra value was a
+extract (amber dot) to the number after cleaning (grey dot), on a log scale. Every extra value was a
 spelling, format or typo variant of a real one. The notes beside it count reloaded rows, rows with no
 units and rows with no region, and say what was done with each.
 
@@ -282,7 +282,7 @@ events: modelled, not removed), outliers (kept: unusual but no evidence of error
 unit errors, a stockout, a cycle change, a lost account), and each option shows its number of events. The
 chart shows:
 
-- shipped units (graphite line);
+- shipped units (grey line);
 - requested units in stockout months (red dotted line);
 - months with no units recorded as light grey bands (*Units missing (not zero)*); the line breaks there,
   and hovering the band gives the register's reason;
@@ -314,7 +314,7 @@ Demo: hover the dotted stockout segment, then the lost-account months at the end
 
 **KPI cards.** Stockout months recorded (plus suspected ones missing from the file); fill rate in
 those months (shipped ÷ (requested + carried in)); units never shipped and their share of what was
-asked for; units back-ordered (shipped a month late).
+asked for; units backordered (shipped a month late).
 
 **Shortfall by recorded cause.** Sorted horizontal bars of units never shipped (red) and shipped a
 month late (grey), with values labelled; hover gives the number of months. The line beside it names the
@@ -328,7 +328,7 @@ existing truth definition; the correction is a later model item. Method gives th
 and the bound by next-month shipments. This evidence is independent of page filters.
 
 **All recorded stockout months** (collapsed). Month, SKU, region, family, requested, carried in,
-shipped, back-ordered, lost, fill rate (grey bar; blank when nothing was requested), days out of stock and
+shipped, backordered, lost, fill rate (grey bar; blank when nothing was requested), days out of stock and
 the recorded reason. The note counts records in months the customer does not order in, which have no fill
 rate.
 
@@ -356,7 +356,7 @@ point on EV parts (and ICE parts) that the forecast uses.
 **Lead/lag map, two periods.** Two stacked heatmaps on one colour scale, families (rows) ×
 indicators (columns), for 2019–2022 and 2023–2026. Each cell is the strongest correlation between the
 12-month change in the family's demand and the earlier change in the indicator, at a lead of 0–6
-months (blue positive, red negative, darker = stronger; the small figure is the lead). A reliable
+months (blue positive, amber negative, darker = stronger; the small figure is the lead). A reliable
 leading indicator would keep its colour and lead from left to right; many cells change colour. *Method*
 gives the measures, why leads near 12 months are left out (they mirror last year's change), and the
 backtest result that keeps indicators out of the point forecast.
@@ -390,10 +390,10 @@ against repeating last year.
 
 **Three-step chart** (one time axis, the last three years plus the window):
 
-1. *Orders as recorded*: graphite bars, what the customer actually ordered (a quarterly buyer orders
+1. *Orders as recorded*: grey bars, what the customer actually ordered (a quarterly buyer orders
    about three months of demand at once, then nothing).
 2. *The monthly demand behind them, and its forecast*: each order spread over the months it covers
-   (graphite step line over the faded orders), and the model's forecast of that monthly demand (blue
+   (grey step line over the faded orders), and the model's forecast of that monthly demand (blue
    step line in the hatched window). This steady level is what is forecast, not the lumps.
 3. *The forecast turned back into orders*: the monthly forecast re-collected into the series' order
    months (blue bars with P10–P90 whiskers), continuing the faded order history. These are the
@@ -402,7 +402,7 @@ against repeating last year.
 **What shapes this forecast.** Only the factors that apply to this series: how lumps are spread back
 (non-monthly cycles), the level (recent months count most, one-off orders capped, shared season and
 pre-buying), holidays in the window, customer events, end of life, EV/ICE exposure, and the blend with
-the global LightGBM model, folded into the Method box.
+the global LightGBM model, listed under the chart.
 
 Source: `panel`, `latent_demand` (history), `forecast_detailed` (`latent_demand`, `P10/P50/P90`),
 `backtest_rows`, `model_card`. Method: `celeris/models/structural.py`.
@@ -440,14 +440,14 @@ same backtest rows of monthly buyers (the same measure as on *What the data hide
 - *By product family* and *By region*: WAPE as bars (value inside) and bias as dots on a stem (left =
   under-forecast, right = over-forecast). The note under the region chart explains Middle East &
   Africa: the region opened in 2022 and was still ramping up at the early origins.
-- *WAPE by months ahead* (blue) and *Bias by months ahead* (graphite, zero line): error barely grows with
+- *WAPE by months ahead* (blue) and *Bias by months ahead* (grey, zero line): error barely grows with
   the horizon. The note names the largest single monthly miss and, when it is one, the pre-buy that
   caused it (December 2022, ahead of the 9 % increase, which no earlier year showed).
 
 **Backtest replay** (heading: at how many origins the selected model beats repeating last year).
 The chart opens on the most recent origin; *Play* steps through all of them from the first, and the
 slider picks one. Each frame shows actual
-demand (graphite), the forecast made at that origin (blue) and seasonal naive (grey dotted), with that
+demand (grey), the forecast made at that origin (blue) and seasonal naive (grey dotted), with that
 origin's WAPE for both in the title.
 
 **Forecasts are bottom-up** (heading: the submitted total and its gap to the unrounded P50, which comes

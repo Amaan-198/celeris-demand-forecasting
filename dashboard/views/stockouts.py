@@ -35,7 +35,7 @@ ui.kpis(
             CH.fmt(s["Lost_Units"].sum()),
             f"{s['Lost_Units'].sum() / req:.1%} of what was asked for",
         ),
-        ("Units back-ordered", CH.fmt(s["Backordered_Units"].sum()), "shipped a month late"),
+        ("Units backordered", CH.fmt(s["Backordered_Units"].sum()), "shipped a month late"),
     ]
 )
 
@@ -143,7 +143,7 @@ with st.expander(f"All {len(s):,} recorded stockout months, largest shortfall fi
             "Requested_Units": num("requested"),
             "Carried_In_Units": num("carried in"),
             "Shipped_Units": num("shipped"),
-            "Backordered_Units": num("back-ordered"),
+            "Backordered_Units": num("backordered"),
             "Lost_Units": num("lost"),
             "Stockout_Days": num("days out"),
             "Reason": "reason",
@@ -167,7 +167,7 @@ if len(sus):
         "Not listed, but each falls inside a supply constraint"
         + (f" ({', '.join(during)})" if during else "")
         + ": units dropped below 0.6× the usual level and the next month caught up above 1.3×, the signature of a "
-        "back-order. They are flagged in the anomaly register; a one-month shortfall and its catch-up net out in the "
+        "backorder. They are flagged in the anomaly register; a one-month shortfall and its catch-up net out in the "
         "level the forecast uses.",
     )
     cols = ["Date_From", "SKU_ID", "Region", "Customer_Name", "observed", "expected"]

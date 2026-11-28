@@ -171,9 +171,9 @@ if len(zm):
     zy = zm.assign(year=zm["Date"].str[:4]).groupby(["year", "cause"]).size().unstack(fill_value=0)
     zy = zy.reindex(columns=X.ZERO_CAUSES, fill_value=0)
     colors = {
-        "off-cycle month": T.STEEL,
-        "plant shutdown": T.tint(T.STEEL, 0.5),
-        "lost account": T.HISTORY,
+        "off-cycle month": T.HISTORY,
+        "plant shutdown": T.HISTORY_LIGHT,
+        "lost account": T.INK,
         "no order (unexplained)": T.AMBER,
     }
     fig = go.Figure()

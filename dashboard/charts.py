@@ -254,7 +254,7 @@ def timeline(
     """History -> forecast on one continuous timeline, forecast window shaded.
 
     History is unconstrained demand; where stockouts held shipments below demand, the gap
-    between shipped and demand is shaded (lost or back-ordered units).
+    between shipped and demand is shaded (lost or backordered units).
     """
     fig = go.Figure()
     units = value == "units"
@@ -385,7 +385,7 @@ CAL_BLUE = [[i / 7, c] for i, c in enumerate(reversed([T.PAPER, *T.SEQ[1:]]))]  
 
 def calendar_heatmap(cal: pd.DataFrame, groups: list[str], by: str = "Region", cols: int = 3) -> go.Figure:
     """Year x month grid of demand against a normal month (``analysis.discoveries.calendar_index``),
-    one panel per group. Darker = lower than usual. History is graphite, forecast months blue, on
+    one panel per group. Darker = lower than usual. History is grey, forecast months blue, on
     the same scale (``CAL_RANGE``; higher values show as the lightest step)."""
     from plotly.subplots import make_subplots
 
@@ -523,7 +523,7 @@ def stockout_gap(s: pd.DataFrame, events: pd.DataFrame, height: int = 340) -> go
 
 def mix_change(hist: pd.DataFrame, fc: pd.DataFrame, dims: list[tuple[str, str, dict]]) -> go.Figure:
     """Forecast mix and how it moves: one small panel per dimension (family, region, ...). Bars are the
-    average monthly forecast units of each category (forecast blue), the graphite tick its average
+    average monthly forecast units of each category (forecast blue), the grey tick its average
     month in ``hist`` (e.g. the last 12 months), the label the change between them."""
     from plotly.subplots import make_subplots
 
@@ -659,6 +659,8 @@ def fmt(x: float, unit: str = "") -> str:
         if a >= 1e9
         else f"{x / 1e6:.2f}M"
         if a >= 1e6
+        else f"{x / 1e3:.0f}k"  # same rounding as findings.units_text: 182k, 48k, 5.6k
+        if a >= 1e4
         else f"{x / 1e3:.1f}k"
         if a >= 1e3
         else f"{x:,.0f}"

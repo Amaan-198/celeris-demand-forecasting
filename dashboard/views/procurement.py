@@ -151,8 +151,8 @@ ui.table(
     piv,
     12,
     column_config={
-        "SKU_ID": st.column_config.TextColumn("SKU", pinned=True),
-        "Product_Family": st.column_config.TextColumn("family", pinned=True),
+        "SKU_ID": st.column_config.TextColumn("SKU", pinned=True, width=80),
+        "Product_Family": st.column_config.TextColumn("family", pinned=True, width=180),
         "total": st.column_config.NumberColumn("total", format="localized", pinned=True),
         **{c: st.column_config.NumberColumn(c, format="localized") for c in piv.columns[3:]},
     },

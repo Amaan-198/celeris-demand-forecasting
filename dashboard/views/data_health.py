@@ -55,7 +55,12 @@ ui.kpis(
             label="Clean rows",
             value=f"{s['clean_train_rows']:,}",
             delta=f"{s['clean_train_rows'] - s['raw_train_rows']:+,} vs the delivered extract",
-            sub="one per month × SKU × region",
+            sub=f"one per month × SKU × region; {raw['dup_record_ids']:,} reloaded duplicates dropped"
+            + (
+                f", {s['raw_train_rows'] - s['clean_train_rows'] - raw['dup_record_ids']:,} rows without a usable key"
+                if s["raw_train_rows"] - s["clean_train_rows"] > raw["dup_record_ids"]
+                else ""
+            ),
         ),
         ("Rows corrected", f"{touched:,}", f"<b>{len(fixes):,}</b> fixes in the anomaly register"),
         ("Issue types found", f"{len(err)}", f"across {err['file'].nunique()} files"),
@@ -163,7 +168,7 @@ if rank:
     )
     ui.chart(fig)
     ui.source(
-        "Amber: the extract as delivered (a break where units were blank). Graphite: after cleaning. Circles mark "
+        "Amber: the extract as delivered (a break where units were blank). Grey: after cleaning. Circles mark "
         "the fixed months; hover one for the recorded value and the fix."
     )
     ui.method(

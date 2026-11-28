@@ -294,4 +294,4 @@ if wt:
         "rule applies, the structural forecast is used alone."
     )
 ui.section("What shapes this forecast")
-ui.method(*facts)
+st.markdown("".join(f"<div class='lede'>{t}</div>" for t in facts), unsafe_allow_html=True)

@@ -306,10 +306,10 @@ def unrecoverable_rows(panel: pd.DataFrame) -> pd.DataFrame:
 
 
 def backorder_double_count(panel: pd.DataFrame, stockouts: pd.DataFrame) -> dict:
-    """The stockout file's backorders: units back-ordered in a listed month are shipped the next month.
+    """The stockout file's backorders: units backordered in a listed month are shipped the next month.
     When that month is listed too, they appear as carried-in units; when it is not, the next month's
     orders include them, so requested(t) + orders(t+1) counts them twice (at most the next month's
-    orders). Also checks the file's own identity: requested + carried in = shipped + back-ordered + lost."""
+    orders). Also checks the file's own identity: requested + carried in = shipped + backordered + lost."""
     s = stockouts.copy()
     s["t"] = P.month_index(s["Date"])
     listed = set(zip(s["SKU_ID"], s["Region"], s["t"]))

@@ -73,6 +73,7 @@ s["stockout"] = s["stockout"].fillna(False).astype(bool)
 s = s.assign(dt=pd.to_datetime(s["Date"]))
 gap = s.loc[s["Units_Sold"].isna() & ~s["stockout"], "Date"]
 a = series_reg[(series_reg["SKU_ID"] == sel[0]) & (series_reg["Region"] == sel[1])]
+n_series = int(((reg["SKU_ID"] == sel[0]) & (reg["Region"] == sel[1])).sum())  # incl. entries without a month
 top = float(s["Demand"].max()) if s["Demand"].notna().any() else 1.0
 fig = go.Figure()
 if len(gap):  # light band per missing month, with the register's reason on hover
@@ -147,8 +148,13 @@ fig.update_layout(
 )
 ui.chart(fig)
 ui.source(
-    f"Source: anomaly register and cleaned history. {len(a):,} entries for this series; "
-    "marker shape identifies the category."
+    "Source: anomaly register and cleaned history. "
+    + (
+        f"{len(a):,} entries for this series; "
+        if len(a) == n_series
+        else f"{len(a):,} of the series' {n_series:,} entries have a month and are marked; "
+    )
+    + "marker shape identifies the category."
 )
 facts = reg[
     (reg["SKU_ID"] == sel[0])

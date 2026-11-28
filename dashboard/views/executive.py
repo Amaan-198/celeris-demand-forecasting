@@ -99,7 +99,7 @@ if units:  # the moments that explain the line (G3), placed on the selection's o
     gap = (hm.set_index("Date")["Demand"] - hm.set_index("Date")["Units_Sold"]).fillna(0)
     if gap.max() > 0.03 * hd.mean():
         t = gap.idxmax()
-        CH.callout(fig, t, hd[t], "stockouts: red is demand<br>that could not be shipped", ax=-20, ay=-46)
+        CH.callout(fig, t, hd[t], "stockouts: red is demand<br>that could not be shipped", ax=-60, ay=-70)
     winters = D.discoveries()["winters"]
     winters = winters[~winters["forecast"]]
     early = winters.loc[(winters["dec"] - winters["jan"]).idxmax()]

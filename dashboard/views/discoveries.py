@@ -212,7 +212,7 @@ with c1:  # one real quarterly buyer
             y=ls["latent"],
             name="Monthly demand",
             mode="lines",
-            line=dict(color=T.FORECAST, width=2.2, shape="hv"),
+            line=dict(color=T.INK, width=2.2, shape="hv"),  # history: blue is kept for the forecast
             hovertemplate="%{x|%b %Y}: %{y:,.0f} a month<extra></extra>",
         )
     )
@@ -225,10 +225,10 @@ with c1:  # one real quarterly buyer
         typical["Demand"],
         f"a typical order<br>≈ {orders['Demand'].median() / avg:.1f} months of demand",
         ax=20,
-        ay=-30,
+        ay=-62,
     )
     fig.update_layout(
-        title=f"{T.span('Orders', T.HISTORY)} arrive in lumps, {T.span('demand', T.FORECAST)} doesn't",
+        title=f"{T.span('Orders', T.HISTORY)} arrive in lumps, {T.span('demand', T.INK)} doesn't",
         height=340,
         hovermode="closest",
         showlegend=False,
@@ -241,7 +241,7 @@ with c1:  # one real quarterly buyer
                 pd.Timestamp(s["Date"].max()) + pd.Timedelta(days=15),
             ],
         ),
-        yaxis=dict(rangemode="tozero"),
+        yaxis=dict(range=[0, s["Demand"].max() * 1.3]),  # headroom for the callout
     )
     ui.chart(fig)
     ui.source(f"A quarterly buyer: {key[0]}, {key[1]}. Monthly demand = each order spread over the months it covers.")
@@ -390,7 +390,7 @@ ui.method(
     "months either side). Demand (requested units during the stockout) is compared with the series' own median "
     "of the 12 months before, minus the same for the other series of its product family and region in the same "
     f"months. Grey dots: the same measure on {int(wo['episodes']):,} random months without a stockout. The next "
-    "month runs high because back-ordered units are shipped then and counted again (see Stockouts & lost sales). "
+    "month runs high because backordered units are shipped then and counted again (see Stockouts & lost sales). "
     "The larger change is rounded to one significant figure in the label; hover gives the precise value."
 )
 
@@ -646,8 +646,8 @@ if sk_ and stp:
             pd.Timestamp(lowest["Date"]),
             lowest["ratio"],
             txt,
-            ax=-60 if ev_ is stp else 40,
-            ay=75 if ev_ is stp else 20,
+            ax=40,
+            ay=95 if ev_ is stp else 20,  # Helios: below the line, inside the shaded months
         )
         fig.update_layout(
             title=title,
@@ -917,7 +917,7 @@ with c2:
     ui.chart(fig)
 effect(
     "EV and ICE demand follow the index instead of compounding. Per-SKU trend lines, which keep extrapolating, "
-    "were tested and scored worse (historical experiment results are recorded in the README)."
+    "were tested in v1 and scored worse (WAPE 36–37%)."
 )
 ui.method(
     "Each series is compared with its own average (so launches of new SKUs do not count as growth), then EV and ICE "

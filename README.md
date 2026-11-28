@@ -3,7 +3,6 @@
 [![Celeris v2: orders are not demand; history and the planning forecast](docs/img/banner.png)](docs/dashboard_guide.md)
 
 **v2:** local improvement branch; no v2 deployment.<br>
-UI overhaul complete: all 14 pages reviewed at 1440px and 960px; [verification and memory checks](docs/dashboard_guide.md#ui-verification-29-nov-2026).<br>
 **Submitted v1 dashboard:** [demand-forecast-planning.streamlit.app](https://demand-forecast-planning.streamlit.app)<br>
 **Submitted v1 demo video:** [youtu.be/VxaquCx3BBQ](https://youtu.be/VxaquCx3BBQ)<br>
 **Docs:** [Dashboard guide](docs/dashboard_guide.md) · [Final forecast (submission.csv)](outputs/submissions/submission.csv)
@@ -15,7 +14,7 @@ ERP extract, plus a 14-page planning dashboard. MKS AI/ML Hackathon, Phase 2 (so
 |---|---|
 | **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
 | **Accuracy (rolling-origin backtest, 19-month horizon)** | **v1 submitted: WAPE 27.20%, bias −3.83%; v2: WAPE 27.18%, bias −3.48%**. Seasonal naive 38.3%; accuracy is unchanged in practice. |
-| **Business impact (v2)** | about 182k fewer units of forecast error a year than repeating last year's orders; 242 series flagged for a planner, with 47.5k units at stake (a review priority, not avoidable loss) |
+| **Business impact (v2)** | about 182k fewer units of forecast error a year than repeating last year's orders; 242 series flagged for a planner, with 48k units at stake (a review priority, not avoidable loss) |
 | **Close to the limit** | a hindsight yardstick misses by 26.6%; on the same monthly-buyer rows, v1 misses by 27.1% and v2 by 27.0%. Knowing each series' total would cut v2 WAPE only from 27.2% to 24.2%. |
 | **Ranges** | P10/P50/P90 per row: held-out P10–P90 coverage v1 86.0%, v2 86.2% (nominal 80%, so slightly conservative) |
 | **Dashboard** | Streamlit, the same 14 pages: 5 required views, all 7 optional views, a four-chapter evidence story and a page walking one series through the method |
@@ -38,8 +37,8 @@ and what to do; technical detail sits in a Method box. Evidence is computed from
    value safety stock by units lost. Before the 9% January 2023 increase, Tier-1 Distributor and
    Aftermarket December orders were 1.42× and 1.44× their normal December; January was 0.68× and 0.70×.
    Direct OEM and Export did not pre-buy. This happened once: plan a timing shift only for a large increase.
-2. **Customers change suddenly.** The 16 lost accounts stopped at full volume. After two missed months,
-   13 of 44 monthly buyers never returned; after three, 13 of 15. Call after the second miss, months before
+2. **Customers change suddenly.** The 16 lost accounts stopped at full volume. When a monthly buyer missed two
+   months in a row, it never ordered again in 13 of 44 cases; after three months, in 13 of 15. Call after the second miss, months before
    the model drops an account after nine months without an order (or four missed expected orders).
    The Nexon Europe strike lost 1.56 months of demand; only 0.31 months came back in the next six, within
    normal noise. Helios India's added capacity lifted orders 33% immediately and averaged 1.26× since.
