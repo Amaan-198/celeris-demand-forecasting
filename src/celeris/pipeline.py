@@ -137,14 +137,24 @@ def _loo_blend(res: pd.DataFrame, a: str, b: str, grid=np.arange(0, 0.61, 0.05))
 
 
 def stage_backtest(s, args) -> None:
-    """Rolling-origin backtest. Default: the final model + benchmarks -> outputs/backtest/.
-    With --models / --tag it is an experiment: results go to outputs/experiments/ only."""
+    """Rolling-origin backtest. Default: the final model + benchmarks on all origins (including the
+    locked one) -> outputs/backtest/. With --models / --tag it is an experiment on the tuning origins
+    (scored only up to the locked origin); results go to outputs/experiments/ only. ``--final`` runs
+    an experiment on the final origins instead (for the end-of-work comparison only)."""
     panel, ctx = A.load("panel"), Context.load()
     final = s.raw["forecast"]["model"]
+    experiment = bool(args.tag or args.models)
     names = args.models or [final] + list(s.raw["backtest"]["benchmarks"])
-    rows, metrics = None, {"origins": s.origins, "horizon": s.horizon, "models": {}}
+    if experiment and not args.final:
+        origins, truth_end = s.tuning_protocol()
+    else:
+        origins, truth_end = s.origins, None
+    print(f"  origins {origins}" + (f", scored up to {truth_end}" if truth_end else ""))
+    rows, metrics = None, {"origins": origins, "truth_end": truth_end, "horizon": s.horizon, "models": {}}
     for n in names:
-        r = B.run(lambda: build(n, s), panel, ctx, s.origins, s.horizon, name=n, verbose=n == names[0])
+        r = B.run(
+            lambda: build(n, s), panel, ctx, origins, s.horizon, name=n, verbose=n == names[0], truth_end=truth_end
+        )
         if rows is None:
             rows = r.drop(columns=["pred"])
         rows[f"pred_{n}"] = r["pred"].to_numpy()
@@ -267,6 +277,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument("--models", type=lambda v: v.split(","), help="backtest only these models (experiment)")
     ap.add_argument("--tag", help="name for an experiment run (saved under outputs/experiments)")
+    ap.add_argument(
+        "--final",
+        action="store_true",
+        help="run an experiment on the final origins, including the locked one (end-of-work comparison only)",
+    )
     args = ap.parse_args(argv)
     if args.stages == ["status"]:
         return status()

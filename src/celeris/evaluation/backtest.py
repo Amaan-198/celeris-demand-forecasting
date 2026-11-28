@@ -8,6 +8,10 @@ cleaned order quantity. Missing rows are not scored.
 
 A model is anything implementing ``models.base.Forecaster``; ``make_model`` must return a fresh,
 unfitted instance (it is called once per origin).
+
+v2 protocol (``[backtest]`` in the settings): one origin is *locked* and scored only for the final
+result. Experiments run on the *tuning* origins, whose scored months stop at ``tune_truth_end`` (the
+locked origin), so no tuning decision ever sees a month of the locked origin's future.
 """
 
 from __future__ import annotations
@@ -35,13 +39,20 @@ def truth(panel: pd.DataFrame) -> pd.Series:
     return panel["Requested_Units"].where(panel["stockout"], panel["y"])
 
 
-def make_fold(panel: pd.DataFrame, origin: str, horizon: int = HORIZON):
+def make_fold(panel: pd.DataFrame, origin: str, horizon: int = HORIZON, truth_end: str | None = None):
+    """History cut at ``origin`` and the scored future rows. ``truth_end`` (YYYY-MM) caps the
+    scored months, so tuning folds never score a month that belongs to the locked origin."""
     t0 = int(P.month_index([origin])[0])
+    t_last = t0 + horizon
+    if truth_end:
+        t_last = min(t_last, int(P.month_index([truth_end])[0]))
+        if t_last <= t0:
+            raise ValueError(f"origin {origin} has no scored months before truth_end {truth_end}")
     # ordering cycles must be re-estimated on the truncated history (Viterbi looks ahead)
     hist = P.assign_regimes(panel[panel["t"] <= t0].sort_values(["SKU_ID", "Region", "t"]))
     alive = hist.groupby(["SKU_ID", "Region"])["t"].max()
     alive = alive[alive == t0].index
-    fut = panel[(panel["t"] > t0) & (panel["t"] <= t0 + horizon)]
+    fut = panel[(panel["t"] > t0) & (panel["t"] <= t_last)]
     fut = fut.set_index(["SKU_ID", "Region"]).loc[lambda d: d.index.isin(alive)].reset_index()
     fut = fut.assign(truth=truth(fut)).dropna(subset=["truth"])
     fut["h"] = fut["t"] - t0
@@ -56,11 +67,12 @@ def run(
     horizon: int = HORIZON,
     name: str = "model",
     verbose: bool = True,
+    truth_end: str | None = None,
 ) -> pd.DataFrame:
     """Row-level results for all folds: origin, keys, truth, pred (+ pred_<member> for ensembles)."""
     out = []
     for o in origins:
-        hist, fut = make_fold(panel, o, horizon)
+        hist, fut = make_fold(panel, o, horizon, truth_end)
         keys = fut[["SKU_ID", "Region", "Date", "t"]].reset_index(drop=True)
         model = make_model().fit(hist, ctx)
         pred = np.clip(np.asarray(model.predict(keys), dtype=float), 0, None)

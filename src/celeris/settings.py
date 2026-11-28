@@ -43,6 +43,16 @@ class Settings:
     def horizon(self) -> int:
         return int(self.raw["backtest"]["horizon"])
 
+    def tuning_protocol(self) -> tuple[list[str], str]:
+        """(origins, truth_end) for experiments: tuning origins, scored only up to the locked origin.
+        Raises if the settings would let a tuning fold see the locked origin's future."""
+        b = self.raw["backtest"]
+        origins, locked = list(b["tune_origins"]), str(b["locked_origin"])
+        truth_end = str(b.get("tune_truth_end", locked))
+        if locked in origins or truth_end > locked or any(o >= truth_end for o in origins):
+            raise ValueError(f"tuning protocol leaks into the locked origin {locked}: {origins}, truth_end {truth_end}")
+        return origins, truth_end
+
     def structural_params(self):
         from .models.structural import Params
 

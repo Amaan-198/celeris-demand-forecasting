@@ -12,6 +12,7 @@ from . import baselines as BL
 from .base import Forecaster, FunctionForecaster
 from .ensemble import Ensemble
 from .ml import LGBMForecaster
+from .stack import StackForecaster
 from .structural import StructuralForecaster
 
 
@@ -23,6 +24,11 @@ def _ensemble(s) -> Forecaster:
 BUILDERS: dict[str, Callable] = {
     "structural": lambda s: StructuralForecaster(s.structural_params(), s.driver_config()),
     "lgbm": lambda s: LGBMForecaster(horizon=s.horizon, **s.section("lgbm")),
+    "stack": lambda s: StackForecaster(
+        make_structural=lambda: StructuralForecaster(s.structural_params(), s.driver_config()),
+        horizon=s.horizon,
+        **s.section("stack"),
+    ),
     "ensemble": _ensemble,
     "seasonal_naive": lambda s: FunctionForecaster("seasonal_naive", BL.seasonal_naive),
     "flat_mean_12": lambda s: FunctionForecaster("flat_mean_12", BL.flat_mean(12)),

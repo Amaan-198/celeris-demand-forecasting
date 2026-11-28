@@ -42,22 +42,58 @@ class Params:
     cold_start: bool = True  # forecast series without history (new launches)
     cold_scale: float = 0.6  # calibration of the cold-start level prior (backtested)
     ramp_months: int = 12  # launch ramp-up profile length (months since launch, 0 = off)
+    entry_ramp: bool = False  # v2: a series also ramps up from its region's market entry (events calendar)
+    # SKU path (v2): an SKU's demand drifts on a path shared by all its regions that persists for months
+    # (autocorrelation ~0.5 at 1 month, ~0.2 at 12, ~0 by 18-24), while a series' own deviation from it
+    # is close to white noise. The recent SKU deviation from the series levels is pooled over regions
+    # and fades towards the long-run level by ``sku_decay`` per month ahead.
+    sku_half_life: float = 0.0  # recency weighting of the pooled SKU deviation (months, 0 = SKU path off)
+    sku_decay: float = 1.0  # monthly persistence of the SKU deviation in the forecast (1 = no fading)
+    sku_shrink: float = 0.0  # credibility: deviation x W / (W + sku_shrink), W = recency-weighted months pooled
+    # Joint level x SKU path (v2): latent[s,t] = A[s] x P[sku](t) x drivers(t), fitted together over the
+    # window. A[s] is a fixed series offset (ratio estimator net of the path, weights ``half_life``), P a
+    # smooth SKU path pooled over the SKU's regions (penalised first differences, ``path_lambda`` in
+    # series-months). The forecast carries the path's end value, fading by ``sku_decay`` per month.
+    path_lambda: float = 0.0  # smoothness of the joint SKU path (0 = joint fit off)
+    path_iters: int = 6  # alternating updates of A and P
 
 
 # --------------------------------------------------------------------------- launch ramp
-def fit_ramp(
-    L: pd.DataFrame, attrs: pd.DataFrame, dm: DriverModel, launch_t: pd.Series, t0: int, months: int, bucket: int = 3
-) -> np.ndarray:
-    """Log demand of a young SKU relative to its mature level, by months since launch.
+def market_entries(events: pd.DataFrame) -> dict[str, int]:
+    """Month index of each region's market entry ("Market Entry" events of scope Region)."""
+    ev = events[(events["Event_Type"] == "Market Entry") & (events["Scope_Type"] == "Region")]
+    return {str(r): int(P.month_index([m])[0]) for r, m in zip(ev["Scope_Value"], ev["Start_Month"])}
 
-    For series observed from launch through age 12..35 months, the deviation of
-    driver-adjusted log latent demand from the series' mature level (mean over age
-    12..35) is averaged (median) per ``bucket``-month age band. 2020 (COVID) is excluded.
-    Returns an array of length ``months`` (0 for ages without enough data).
+
+def series_start(sku_id: np.ndarray, region: np.ndarray, launch_t: pd.Series, entry_t: dict) -> np.ndarray:
+    """First month a series could sell: the later of the SKU launch and the region's market entry
+    (NaN when neither is known)."""
+    a = pd.Series(sku_id).map(launch_t).to_numpy(float)
+    b = pd.Series(region).map(entry_t).to_numpy(float) if entry_t else np.full(len(a), np.nan)
+    return np.fmax(a, b)
+
+
+def fit_ramp(
+    L: pd.DataFrame,
+    attrs: pd.DataFrame,
+    dm: DriverModel,
+    launch_t: pd.Series,
+    t0: int,
+    months: int,
+    bucket: int = 3,
+    entry_t: dict | None = None,
+) -> np.ndarray:
+    """Log demand of a young series relative to its mature level, by months since it started.
+
+    A series starts at its SKU's launch, or at its region's market entry if that is later
+    (``entry_t``; None = launches only). For series observed from the start through age 12..35
+    months, the deviation of driver-adjusted log latent demand from the series' mature level
+    (mean over age 12..35) is averaged (median) per ``bucket``-month age band. 2020 (COVID) is
+    excluded. Returns an array of length ``months`` (0 for ages without enough data).
     """
-    d = L[(L["latent"] > 0) & (L["t"] <= t0) & ~L["t"].between(12, 23)]
-    d = d[d["SKU_ID"].isin(launch_t.index)].copy()
-    d["age"] = d["t"] - d["SKU_ID"].map(launch_t)
+    d = L[(L["latent"] > 0) & (L["t"] <= t0) & ~L["t"].between(12, 23)].copy()
+    d["age"] = d["t"] - series_start(d["SKU_ID"].to_numpy(), d["Region"].to_numpy(), launch_t, entry_t or {})
+    d = d.dropna(subset=["age"])
     d = d[d["age"] >= 0]
     eff = np.zeros(len(d))
     tt = d["t"].to_numpy()
@@ -127,6 +163,52 @@ def fit_fade(
         n = y.groupby("m").size().reindex(range(months), fill_value=0).to_numpy(float)
         out = np.minimum(pool_adjacent(out, np.maximum(n, 1.0)), 0.0)
     return out
+
+
+def smooth_path(raw: np.ndarray, weight: np.ndarray, lam: float) -> np.ndarray:
+    """Weighted penalised smoother: argmin_x sum w (raw - x)^2 + lam * sum (x[i] - x[i-1])^2.
+    Months with weight 0 are filled by the penalty; the result has weighted mean 0."""
+    n = len(raw)
+    w = np.where(np.isfinite(raw), weight, 0.0)
+    if w.sum() <= 0:
+        return np.zeros(n)
+    D = np.diff(np.eye(n), axis=0)
+    x = np.linalg.solve(np.diag(w) + lam * D.T @ D + 1e-9 * np.eye(n), w * np.nan_to_num(raw))
+    return x - (w * x).sum() / w.sum()
+
+
+def joint_level_path(series: list, t0: int, window: int, lam: float, iters: int) -> tuple[dict, dict, dict]:
+    """Fit latent[s,t] = A[s] x P[sku](t) x g[s,t] jointly over the window.
+
+    ``series``: per series (key, months, latent, month weight, level weight, driver multiplier g).
+    Alternates (1) A[s] = sum(wl * latent) / sum(wl * P * g) and (2) per SKU and month the pooled
+    log ratio log(sum_s w * latent / sum_s w * A[s] * g), smoothed over months with weight = number
+    of series observed that month (``smooth_path``). Returns (A per series key, end value of log P per
+    SKU, log P path per SKU over the window)."""
+    start = t0 - window + 1
+    by_sku: dict = {}
+    for j, (k, th, *_rest) in enumerate(series):
+        by_sku.setdefault(k[0], []).append(j)
+    m_idx = [np.asarray(s[1]) - start for s in series]
+    logp = {sku: np.zeros(window) for sku in by_sku}
+    A = np.ones(len(series))
+    for _ in range(max(1, iters)):
+        for j, (k, th, lat, w0, wl, g) in enumerate(series):
+            pth = np.exp(logp[k[0]][m_idx[j]])
+            den = (wl * pth * g).sum()
+            A[j] = (wl * lat).sum() / den if den > 0 else 0.0
+        for sku, js in by_sku.items():
+            num, den, cnt = np.zeros(window), np.zeros(window), np.zeros(window)
+            for j in js:
+                _, _, lat, w0, _, g = series[j]
+                np.add.at(num, m_idx[j], w0 * lat)
+                np.add.at(den, m_idx[j], w0 * A[j] * g)
+                np.add.at(cnt, m_idx[j], (w0 > 0).astype(float))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                raw = np.where((num > 0) & (den > 0), np.log(num / den), np.nan)
+            logp[sku] = smooth_path(raw, cnt, lam)
+    levels = {series[j][0]: float(A[j]) for j in range(len(series))}
+    return levels, {sku: float(v[-1]) for sku, v in logp.items()}, logp
 
 
 def ramp_effect(ramp: np.ndarray, age: np.ndarray) -> np.ndarray:
@@ -271,7 +353,10 @@ class StructuralForecaster(Forecaster):
         ).astype(int)
         eol = sku["EOL_Date"].dropna()
         self.eol_t = pd.Series(P.month_index(eol.to_numpy()), index=eol.index) if len(eol) else pd.Series(dtype=int)
-        self.ramp = fit_ramp(L, attrs, dm, self.launch_t, t0, p.ramp_months) if p.ramp_months else None
+        self.entry_t = market_entries(ctx.events) if p.entry_ramp else {}
+        self.ramp = (
+            fit_ramp(L, attrs, dm, self.launch_t, t0, p.ramp_months, entry_t=self.entry_t) if p.ramp_months else None
+        )
         self.fade = fit_fade(L, attrs, dm, self.eol_t, t0, p.fade_months, p.fade_monotone) if p.fade_months else None
         # customer events: temporary (factor learned from past events) and permanent breaks
         cevs = CE.parse(ctx.events) if p.customer_events else []
@@ -291,8 +376,11 @@ class StructuralForecaster(Forecaster):
         if k is not None and self.temp and cust is not None and k in cust.index:
             for a_, b_ in self.temp.get((cust[k], k[1]), []):
                 e = e + np.where((t >= a_) & (t <= b_), self.event_factor, 0.0)
-        if self.ramp is not None and sku_id in self.launch_t.index:
-            e = e + ramp_effect(self.ramp, t - self.launch_t[sku_id])
+        if self.ramp is not None:
+            region = k[1] if k is not None else None
+            start = max(self.launch_t.get(sku_id, -np.inf), self.entry_t.get(region, -np.inf))
+            if np.isfinite(start):
+                e = e + ramp_effect(self.ramp, t - int(start))
         if self.fade is not None and sku_id in self.eol_t.index:
             e = e + ramp_effect(self.fade, self.eol_t[sku_id] - t)
         return e
@@ -307,7 +395,7 @@ class StructuralForecaster(Forecaster):
         lv = {}
         for k, sub in young.groupby(KEY):
             fam, pt = self.attrs.loc[k[0]]
-            g = np.exp(self._effect(k[0], fam, pt, sub["t"].to_numpy()))
+            g = np.exp(self._effect(k[0], fam, pt, sub["t"].to_numpy(), k))
             lv[k] = np.log((sub["latent"] / g).mean()) + self.drivers.log_effect(fam, pt, np.array([t0]))[0]
         lv = pd.Series(lv, dtype=float)
         return lv.groupby(level=1).median() if len(lv) else pd.Series(dtype=float)
@@ -327,6 +415,8 @@ class StructuralForecaster(Forecaster):
         known_future = np.zeros(len(keys), dtype=bool)
         # pass 1: per-series level
         fits = {}
+        pooled = []  # per fitted series: (SKU, age of each month, actual, level-implied, month weight)
+        series_data = []  # per fitted series: (key, months, latent, month weight, level weight, drivers)
         for k, idx in keys.groupby(KEY).indices.items():
             if k not in cal.index or cal.at[k, "lost"]:
                 known_future[idx] = k in cal.index  # lost account: zero by rule
@@ -345,10 +435,19 @@ class StructuralForecaster(Forecaster):
             if p.clip_mult > 0:
                 med = np.median(lat[lat > 0]) if (lat > 0).any() else 0.0
                 lat = np.minimum(lat, p.clip_mult * med)
-            w = sub["w"].to_numpy()
-            if p.half_life > 0:
-                w = w * 0.5 ** ((t0 - th) / p.half_life)
+            w0 = sub["w"].to_numpy()
+            w = w0 * 0.5 ** ((t0 - th) / p.half_life) if p.half_life > 0 else w0
             fits[k] = (idx, fam, pt, (lat * w).sum() / (w * g_hist).sum())
+            pooled.append((k[0], t0 - th, lat * w0, fits[k][3] * g_hist * w0, w0))
+            series_data.append((k, th, lat, w0, w, g_hist))
+        self.sku_path = {}
+        if p.path_lambda > 0:
+            levels, self.sku_dev, self.sku_path = joint_level_path(
+                series_data, t0, p.window, p.path_lambda, p.path_iters
+            )
+            fits = {k: (f[0], f[1], f[2], levels[k]) for k, f in fits.items()}
+        else:
+            self.sku_dev = self._sku_deviation(pooled) if p.sku_half_life > 0 else {}
         # cold start: series without history get the regional prior x learned ramp
         prior = self.cold_prior
         if prior is not None:
@@ -363,9 +462,12 @@ class StructuralForecaster(Forecaster):
         for k, (idx, fam, pt, base) in fits.items():
             tf = tk[idx]
             o = np.argsort(tf)
+            # cold-start series have no level of their own to correct: no SKU path for them
+            dev = self.sku_dev.get(k[0], 0.0) if k in cal.index else 0.0
 
-            def lvl(t):
-                return base * p.shrink * np.exp(self._effect(k[0], fam, pt, t, k, cust))
+            def lvl(t, dev=dev):
+                path = dev * p.sku_decay ** np.maximum(t - t0, 0) if dev else 0.0
+                return base * p.shrink * np.exp(self._effect(k[0], fam, pt, t, k, cust) + path)
 
             D = lvl(tf[o])
             eol = self.eol_t.get(k[0])
@@ -393,6 +495,29 @@ class StructuralForecaster(Forecaster):
         self.latent_forecast = latent
         self._known_future = known_future
         return pred
+
+    def _sku_deviation(self, pooled: list) -> dict:
+        """Log deviation of each SKU's recent demand from what its series levels imply, pooled over
+        the SKU's regions with recency weights (half-life ``sku_half_life``) and shrunk by credibility.
+
+        ``pooled`` holds, per fitted series, (SKU, months before the origin, actual latent x month
+        weight, level-implied latent x month weight, month weight). The ratio of sums weights each
+        region by its volume, like the WAPE does."""
+        p = self.p
+        acc: dict = {}  # SKU -> [actual, implied, months]
+        for sku_id, age, actual, implied, w0 in pooled:
+            r = 0.5 ** (age / p.sku_half_life)
+            a = acc.setdefault(sku_id, [0.0, 0.0, 0.0])
+            a[0] += float((actual * r).sum())
+            a[1] += float((implied * r).sum())
+            a[2] += float((w0 * r).sum())
+        out = {}
+        for sku_id, (actual, implied, months) in acc.items():
+            if actual <= 0 or implied <= 0:
+                continue
+            z = months / (months + p.sku_shrink) if p.sku_shrink > 0 else 1.0
+            out[sku_id] = z * float(np.log(actual / implied))
+        return out
 
     def knowledge_mask(self, keys: pd.DataFrame) -> np.ndarray:
         """Rows forecast with known-future information (customer events in the window, launches

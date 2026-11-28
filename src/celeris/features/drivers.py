@@ -78,6 +78,7 @@ class DriverConfig:
     macro: bool = True
     ev: bool = True
     candidates: tuple | None = None  # restrict indicators (None = all except EVI)
+    macro_scope: str = "family"  # "family": drivers selected and fitted per family; "common": one shared fit
 
 
 @dataclass
@@ -180,7 +181,13 @@ class DriverModel:
             if selected is None:
                 selected = {}
             self.fam_terms = {}
-            for fam in idx.columns:
+            common_scope = cfg.macro and cfg.macro_scope == "common"
+            if common_scope:
+                # one macro response shared by every family: the macro coefficients of the all-family fit
+                # (the last columns of ``Xa``), no per-family selection
+                common = [(c, lag, float(bb)) for (c, lag), bb in zip(sel_all, ba[len(ba) - len(sel_all) :])]
+                self.fam_terms = {fam: (0.0, common) for fam in idx.columns}
+            for fam in [] if common_scope else idx.columns:
                 y = idx[fam].to_numpy() - cal
                 b0 = np.ones((len(T), 1))
                 if fam not in selected:
