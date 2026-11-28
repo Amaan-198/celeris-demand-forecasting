@@ -3,6 +3,7 @@
 [![Celeris v2: orders are not demand; history and the planning forecast](docs/img/banner.png)](docs/dashboard_guide.md)
 
 **v2:** local improvement branch; no v2 deployment.<br>
+UI overhaul complete: all 14 pages reviewed at 1440px and 960px; [verification and memory checks](docs/dashboard_guide.md#ui-verification-29-nov-2026).<br>
 **Submitted v1 dashboard:** [demand-forecast-planning.streamlit.app](https://demand-forecast-planning.streamlit.app)<br>
 **Submitted v1 demo video:** [youtu.be/VxaquCx3BBQ](https://youtu.be/VxaquCx3BBQ)<br>
 **Docs:** [Dashboard guide](docs/dashboard_guide.md) · [Final forecast (submission.csv)](outputs/submissions/submission.csv)
