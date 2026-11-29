@@ -69,7 +69,7 @@ if len(bt):
             (
                 "WAPE, blend weight out of sample",
                 f"{loo['wape'] * 100:.1f}%" if "wape" in loo else "–",
-                "all series; weight picked on the other origins"
+                "whole data set; weight picked on the other origins"
                 if any(D.active_filters().values())
                 else "weight picked on the other origins",
             ),
@@ -143,7 +143,7 @@ with c2:
 <b>Flat methods lose</b> because they spread a quarterly order over every month; the structural model
 puts it in the order month.<br><br>
 <b>The blend</b> ({wt["structural"]:.0%} structural, {wt["lgbm"]:.0%} LightGBM) beats both: business rules
-plus patterns learned across all series.<br><br>
+plus patterns learned across all SKUs and regions.<br><br>
 <b>The floor:</b> a typical month is {noise["median_abs_pct"]:.0%} off its usual level at random. On monthly
 buyers, a hindsight yardstick (the median of the six months either side) misses by {noise["bench_wape"]:.1%};
 the blend, on the same rows, by {noise["forecast_wape"]:.1%}.
@@ -498,10 +498,16 @@ ui.source(
 # bottom-up: every total is a sum of submitted rows. The one real gap is rounding each row to an integer.
 tot, sub = f["P50"].sum(), int(f["Units_Sold_Forecast"].sum())
 ui.section(
-    f"Forecasts are bottom-up: {sub:,} units submitted, {sub - tot:+,.0f} against the unrounded P50 from rounding"
+    f"Forecasts are bottom-up: every total adds up to the {sub:,} units submitted"
     if len(f)
     else "Forecasts are bottom-up",
-    "Every family, region, channel or customer total is a sum of the same SKU × region × month rows. Ranges are "
-    "not summed (a sum of P90s is far too wide): aggregate P10/P90 come from the backtest errors of the same "
-    "aggregate.",
+    "Every family, region, channel or customer total is a sum of the same SKU × region × month rows"
+    + (
+        f" (rounding each row to whole units moves the total by {ui.signed(sub - tot, pct=False, digits=0)} against "
+        "the unrounded P50)"
+        if len(f)
+        else ""
+    )
+    + ". Ranges are not summed (a sum of P90s is far too wide): aggregate P10/P90 come from the backtest errors of "
+    "the same aggregate.",
 )

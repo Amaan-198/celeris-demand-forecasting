@@ -25,7 +25,10 @@ ITEMS = {
     "anomaly_register.csv": ("Anomaly register", lambda: D.apply(D.register())),
     "backtest_rows.csv": ("Backtest forecasts and actuals, all methods", lambda: D.apply(D.backtest()[0])),
     "leadlag.csv": ("Macro lead/lag correlations", lambda: D.insights("leadlag.csv")),
-    "intermittency.csv": ("Ordering cycle and intermittency class per series", lambda: D.insights("intermittency.csv")),
+    "intermittency.csv": (
+        "Ordering cycle and intermittency class per SKU and region",
+        lambda: D.insights("intermittency.csv"),
+    ),
 }
 ui.summary(
     f"<b>{len(ITEMS)} CSV extracts</b> and the data-quality report make the planning evidence available for review. "

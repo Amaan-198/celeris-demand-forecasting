@@ -37,7 +37,9 @@ c1, c2 = st.columns([2.3, 1.3], gap="large", vertical_alignment="bottom")
 cycle = c1.segmented_control("Ordering cycle", present, default=present[0], format_func=str.capitalize) or present[0]
 pool = cand[cand["cycle"] == cycle].sort_values("vol", ascending=False)
 sel = c2.selectbox(
-    "Series (largest first)", list(pool.index), format_func=lambda k: f"{k[0]}, {k[1]}  ({pool.at[k, 'Customer_Name']})"
+    "SKU and region (largest first)",
+    list(pool.index),
+    format_func=lambda k: f"{k[0]}, {k[1]}  ({pool.at[k, 'Customer_Name']})",
 )
 
 s = h[(h["SKU_ID"] == sel[0]) & (h["Region"] == sel[1])].sort_values("Date")
@@ -80,7 +82,7 @@ ui.kpis(
             spark=ui.spark(fs["P50"], [True] * len(fs)),
         ),
         (
-            "Backtest error for this series",
+            "Backtest error, this SKU and region",
             f"{wape(bs.truth, bs.pred):.0%}" if len(bs) else "–",
             f"repeating last year: {wape(bs.truth, bs.pred_seasonal_naive):.0%}" if len(bs) else "no backtest history",
         ),
@@ -237,7 +239,9 @@ fig.update_xaxes(
 )
 fig.update_layout(height=720, barmode="overlay", bargap=0.25, hovermode="closest", margin=dict(t=36, l=14, r=16, b=30))
 ui.chart(fig)
-ui.source("Source: pipeline history, reconstructed latent demand and detailed forecast for the selected series.")
+ui.source(
+    "Source: pipeline history, reconstructed latent demand and detailed forecast for the selected SKU and region."
+)
 
 # ---------------------------------------------------------------- what moves this forecast
 facts = []
@@ -252,7 +256,7 @@ in_window = {y: v for y, v in PRICE_INCREASE.items() if w.start <= f"{y}-01" <= 
 triggered = [y for y, v in in_window.items() if v >= min_pct]
 facts.append(
     "<b>Level.</b> Recent months count most and one-off orders are capped. The month-of-year season is shared "
-    "across all series. "
+    "across all SKUs and regions. "
     + (
         f"Pre-buying applies only to January price increases of at least {min_pct:g}%"
         + (
@@ -290,7 +294,7 @@ wt = D.model_card().get("model_info", {}).get("weights", {})
 if wt:
     facts.append(
         f"<b>Blend.</b> The final orders are {wt.get('structural', 0):.0%} this structural forecast and "
-        f"{wt.get('lgbm', 0):.0%} a LightGBM model trained across all series; where an event or lifecycle "
+        f"{wt.get('lgbm', 0):.0%} a LightGBM model trained across all SKUs and regions; where an event or lifecycle "
         "rule applies, the structural forecast is used alone."
     )
 ui.section("What shapes this forecast")

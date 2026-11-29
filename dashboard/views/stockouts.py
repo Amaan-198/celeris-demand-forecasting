@@ -110,15 +110,23 @@ with c2:
         st.markdown(f"<div class='lede'>{text}</div>", unsafe_allow_html=True)
 
 fam = s.groupby("Product_Family")["Lost_Units"].sum()
+bo = D.story()["backorders"]  # whole data set, for the Method box
 ui.chart(  # unit labels in the same form as the chart above (55k, 7.1k)
     CH.ranked_bars(
         fam, "Units never shipped, by product family", color=T.RED, text=[CH.fmt(v) for v in fam.sort_values()]
     )
 )
 ui.source("Source: recorded stockout months only; these are lost units, excluding backorders.")
+ui.method(
+    "Fill rate = shipped ÷ (requested + carried in). The stockout file balances in "
+    f"{bo['identity_rows']:,} of {bo['rows']:,} rows: requested + carried in = shipped + backordered + lost.",
+    "Demand in a stockout month is the requested units. Backordered units are shipped in the following month; where "
+    "that month is not in the stockout file, its sales row already includes them, so they count in both months: "
+    f"{CH.fmt(bo['twice'])} units, {bo['share']:.2%} of reconstructed demand across the full data set (independent "
+    "of the filters). For an unlisted next month this is the lesser of the previous backorder and that month's "
+    "shipped units.",
+)
 
-# ---------------------------------------------------------------- accounting finding (whole data set)
-bo = D.story()["backorders"]
 tab = s.sort_values(["Lost_Units", "Backordered_Units", "Date"], ascending=[False, False, True]).drop(
     columns=["Customer_Name", "Sales_Channel", "Fill_Rate_Pct"]
 )
@@ -150,22 +158,6 @@ with st.expander(f"All {len(s):,} recorded stockout months, largest shortfall fi
         f"{int((s['Requested_Units'] + s['Carried_In_Units'] == 0).sum()):,} records fall in months the customer "
         "does not order in (its ordering cycle), so nothing was requested and there is no fill rate."
     )
-
-ui.section(f"The demand reconstruction counts {CH.fmt(bo['twice'])} backordered units twice")
-ui.wwd(
-    f"Across the full data set, <b>{bo['share']:.2%} of reconstructed demand</b> is counted twice when a "
-    "backorder is shipped in a following month that is absent from the stockout file.",
-    "Replacing shipments with requested units fixes the stockout month, but the following sales row still "
-    "includes the delayed units. Adding both overstates demand slightly.",
-    "Subtract that carry-over in the next model version. The current forecast and backtest "
-    "retain the same truth definition.",
-)
-ui.method(
-    f"Source: full pipeline panel and cleaned stockout file, independent of page filters. "
-    f"The file balances in {bo['identity_rows']:,} of {bo['rows']:,} rows: requested + carried in = "
-    "shipped + backordered + lost. For an unlisted next month, the double count is the lesser of the "
-    "previous backorder and that month's shipped units; missing next-month units contribute zero."
-)
 
 if len(sus):
     reasons = sus["reason"].dropna().unique()

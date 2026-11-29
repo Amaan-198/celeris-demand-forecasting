@@ -2,9 +2,9 @@
 
 [![Celeris v2: orders are not demand; history and the planning forecast](docs/img/banner.png)](docs/dashboard_guide.md)
 
-**v2:** local improvement branch; no v2 deployment.<br>
-**Submitted v1 dashboard:** [demand-forecast-planning.streamlit.app](https://demand-forecast-planning.streamlit.app)<br>
-**Submitted v1 demo video:** [youtu.be/VxaquCx3BBQ](https://youtu.be/VxaquCx3BBQ)<br>
+**This version (v2):** improved model, findings and dashboard; the dashboard runs locally ([Quick start](#1-quick-start)).<br>
+**Earlier version (v1), still online:** [dashboard](https://demand-forecast-planning.streamlit.app) ·
+[demo video](https://youtu.be/VxaquCx3BBQ)<br>
 **Docs:** [Dashboard guide](docs/dashboard_guide.md) · [Final forecast (submission.csv)](outputs/submissions/submission.csv)
 
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028), built from a messy
@@ -12,14 +12,15 @@ ERP extract, plus a 14-page planning dashboard. MKS AI/ML Hackathon, Phase 2 (so
 
 | | |
 |---|---|
-| **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`) |
+| **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`): **2,735,620 units** (2.74M) for Nov 2026 – May 2028, +1.7% on the previous 19 months; likely range 2.59M–3.05M (P10–P90) |
 | **Accuracy (rolling-origin backtest, 19-month horizon)** | **v1 submitted: WAPE 27.20%, bias −3.83%; v2: WAPE 27.18%, bias −3.48%**. Seasonal naive 38.3%; accuracy is unchanged in practice. |
-| **Business impact (v2)** | about 182k fewer units of forecast error a year than repeating last year's orders; 242 series flagged for a planner, with 48k units at stake (a review priority, not avoidable loss) |
-| **Close to the limit** | a hindsight yardstick misses by 26.6%; on the same monthly-buyer rows, v1 misses by 27.1% and v2 by 27.0%. Knowing each series' total would cut v2 WAPE only from 27.2% to 24.2%. |
+| **Business impact (v2)** | about 182k fewer units of forecast error a year than repeating last year's orders; 242 of 3,068 SKU-region pairs flagged for a planner, with 48k units at stake (a review priority, not avoidable loss) |
+| **Close to the limit** | a hindsight yardstick misses by 26.6%; on the same monthly-buyer rows, v1 misses by 27.1% and v2 by 27.0%. Knowing in advance how much each SKU would sell in each region would cut v2 WAPE only from 27.2% to 24.2%. |
 | **Ranges** | P10/P50/P90 per row: held-out P10–P90 coverage v1 86.0%, v2 86.2% (nominal 80%, so slightly conservative) |
-| **Dashboard** | Streamlit, the same 14 pages: 5 required views, all 7 optional views, a four-chapter evidence story and a page walking one series through the method |
+| **Dashboard** | Streamlit, 14 pages: 5 required views, all 7 optional views, *What the data hides* (ten findings in four chapters) and a page walking one SKU in one region through the method |
 
-The seven provided competition CSVs are preserved byte-for-byte in `data/raw/` in this private v2 repository.
+The seven provided competition CSVs are included byte-for-byte in `data/raw/` (they match the official SHA-256
+checksums), so the pipeline runs from a fresh copy without any other download.
 
 **Contents:** [Key findings](#key-findings) · [1. Quick start](#1-quick-start) ·
 [2. Data](#2-what-is-in-the-data-and-what-i-did-about-it) · [3. Model](#3-model-de-lump--forecast-latent-demand--re-render) ·
@@ -28,51 +29,81 @@ The seven provided competition CSVs are preserved byte-for-byte in `data/raw/` i
 
 ## Key findings
 
-The dashboard groups the evidence into four chapters. Each finding says what happens, why it matters,
-and what to do; technical detail sits in a Method box. Evidence is computed from the pipeline outputs.
+The dashboard page *What the data hides* presents ten findings in four chapters. Each says what happens,
+why it matters and what to do, with chart evidence and an *In the forecast* line; technical detail sits
+in a Method box. Every number is computed from the pipeline outputs.
 
-1. **Orders are not demand.** A quarter of series order in lumps; each order covers the months since the
-   previous one. Stockouts hid 34% of requests in recorded shortage months (82k units), but isolated
-   episodes show no lasting demand loss beyond the lost units. Use requests, restore order cycles, and
-   value safety stock by units lost. Before the 9% January 2023 increase, Tier-1 Distributor and
-   Aftermarket December orders were 1.42× and 1.44× their normal December; January was 0.68× and 0.70×.
-   Direct OEM and Export did not pre-buy. This happened once: plan a timing shift only for a large increase.
-2. **Customers change suddenly.** The 16 lost accounts stopped at full volume. When a monthly buyer missed two
-   months in a row, it never ordered again in 13 of 44 cases; after three months, in 13 of 15. Call after the second miss, months before
-   the model drops an account after nine months without an order (or four missed expected orders).
-   The Nexon Europe strike lost 1.6 months of demand; only 0.3 of a month came back in the next six, within
-   normal noise. Helios India's added capacity lifted orders 33% immediately and averaged 1.26× since.
-   Each rests on one event: plan shutdowns without catch-up and re-baseline added capacity at once.
-   Successors are new products: 5 of 6 change technology; only 4 of 25 predecessor series keep the same
-   customer and region. Plan their launch rather than copying the predecessor's volume or mix.
-3. **The calendar and the market.** Regional shutdowns include moving Lunar New Year and Ramadan.
-   Asia Pacific October and India monsoon/festive months reveal seasons the current model misses; review
-   those months. EV parts rise 16% and ICE parts fall 6% in forecast monthly demand against the last year;
-   growth slows as the given EV adoption index levels off. Other macro links reverse in 17 of 56 pairs,
-   and only 13 keep their lead time: use them for scenario ranges, not point forecasts.
-4. **What is left.** A typical month is 23% off its usual level; the next-month correlation is +0.02.
-   Knowing each series' true total would cut v2 WAPE from 27.2% to 24.2%, and available history does not
-   predict which series will run high. Use P10–P90 ranges and review exceptions rather than chasing noise.
+**Orders are not demand**
 
-Two accounting findings sit where a planner needs them: **Data health** shows all 380 unrecoverable
-ERP rows in Latin America Aftermarket and Export, March–May 2023 (missing, never zero). **Stockouts &
-lost sales** shows 13k backordered units counted twice, 0.11% of reconstructed demand; correcting this
-is a later model item. The current forecast and backtest retain the same truth definition.
+1. **Orders arrive in lumps; the demand behind them is steady.** 25% of SKU-region pairs order every
+   second month, quarterly or two months in three, at fixed points in the calendar; each order carries the
+   demand of every month since the last one. Forecasting that steady demand and placing it back in each
+   customer's order months cuts error from 38% (repeating last year) and 51% (smoothing methods) to 27%.
+2. **Stockouts hid 34% of what customers asked for; no lasting demand drop is visible.** 82k units were
+   requested but never shipped, mostly in the Electrical Assemblies semiconductor allocation, and 46 more
+   months show a stockout that the stockout file does not list. Isolated stockouts leave no lasting drop
+   against months without a stockout. The model learns from requested units.
+3. **Before a large price increase, Aftermarket and Tier-1 Distributor buy early in December.** Before the
+   9% increase of January 2023 they ordered 1.44× and 1.42× a normal December, then 0.70× and 0.68× a normal
+   January; Direct OEM and Export did not, and 2–5% increases left no swing. It is a timing shift, so the
+   forecast applies pre-buying only from a 6% increase (none in the window).
+
+**Customers change suddenly**
+
+4. **Accounts are lost suddenly, at full volume; two missed months are the warning.** The 16 lost accounts
+   ordered 1.02× their previous year's level in their last year. A monthly buyer that misses two months in
+   a row never returns in 13 of 44 cases; after three, in 13 of 15. Call after the second miss, months
+   before the model's own rule (nine months without an order, or four missed expected orders) drops it.
+5. **A customer's shutdown is demand lost, and its new capacity is demand gained at once.** The Nexon
+   Europe strike lost 1.6 months of demand and only 0.3 of a month came back, within normal noise; Helios
+   India's second line lifted orders 33% in the first month (1.26× on average since). Plan the Orion
+   retooling (Jul–Aug 2027) without catch-up; re-baseline added capacity at once.
+6. **A replacement part is a new product, not a relabelled old one.** 5 of 6 successors changed technology;
+   only 4 of 25 predecessor SKU-region pairs kept the same customer and region; old and new together sold
+   0.75–2.32× the old part's volume a year after launch. Launches start from the regional launch level.
+
+**The calendar and the market**
+
+7. **Every region has its own calendar; two holidays move every year and some seasons are not in the events
+   calendar.** Europe drops to 0.5× a normal month every August and North America to 0.6× every July; Lunar
+   New Year and Ramadan move. Latin America slows to 0.7× every December and further regional seasons (for
+   example Asia Pacific October) are not listed in the events calendar: plan those months from the region's
+   own history.
+8. **EV parts grow with EV adoption, and adoption levels off in the forecast window.** EV parts +5.0% and
+   ICE parts −1.1% per point of the EV adoption index, so the forecast has EV parts +16% and ICE parts −6% in
+   monthly demand against the last 12 months, not a continuing climb. Per-SKU trend lines scored 36–37%.
+9. **Economic indicators do not lead demand reliably: 17 of 56 links reverse direction.** Measured in
+   2019–2022 and again in 2023–2026, only 13 links keep their lead time. Indicators drive the what-if ranges,
+   not the point forecast; even a perfect family-level index did not reduce backtest error.
+
+**What is left**
+
+10. **What remains is noise: no forecast can know a single month.** A typical month is 23% off its usual
+    level, and the miss says nothing about the next month (correlation +0.02). A hindsight yardstick scores
+    26.6% on the rows where the forecast scores 27.0%: the forecast is close to what is predictable. Plan
+    with P10–P90 ranges and review the exception list.
+
+The Data health page adds an accounting finding: all 380 unrecoverable ERP rows are Latin America
+Aftermarket and Export, March–May 2023, one closed migration incident (kept missing, never zero).
 
 ---
 
 ## 1. Quick start
 
+Python 3.12. Commands are for Windows (PowerShell or Git Bash); on Linux/macOS use `.venv/bin/` instead of
+`.venv/Scripts/`.
+
 ```bash
-python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt     # Windows (Linux/macOS: .venv/bin/pip); Python 3.12
-.venv/Scripts/pip install -e .
+python -m venv .venv                              # with several Pythons on Windows: py -3.12 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m pip install -e .
 
 # data/raw/ already contains the seven provided competition CSVs
 
 .venv/Scripts/python -m celeris.pipeline          # all stages, ~10 min on a laptop
 .venv/Scripts/python -m pytest -q                 # tests (dashboard pages too, once outputs exist)
-.venv/Scripts/python -m ruff check . && .venv/Scripts/python -m ruff format --check .   # lint and format
+.venv/Scripts/python -m ruff check .              # lint
+.venv/Scripts/python -m ruff format --check .     # format
 .venv/Scripts/streamlit run dashboard/app.py      # dashboard at http://localhost:8501
 ```
 
@@ -177,6 +208,24 @@ lead (0–6 months) is the same in 2019–22 and 2023–26 for only 13 of 56 fam
 than chance, and 17 pairs reverse direction. Macro indicators are therefore used for insight and what-if
 scenarios, not in the point forecast.
 
+**Known limitations.**
+
+* **Under-forecast bias (−3.5%).** It comes from the 2022 and 2023 origins, after which demand grew about 7%
+  in a year while the forecast stayed flat. A smooth SKU-level growth path fitted with the rest of the model
+  is the leading idea; the versions tested so far failed on some folds and were not adopted (model log).
+* **Which series run high is not predictable from history.** Knowing each series' true total over the
+  forecast months would cut WAPE from 27.2% to 24.2%, but the series-level errors are idiosyncratic. Ranges
+  and the exception list are the planning answer.
+* **Regional seasons beyond the events calendar** (for example Asia Pacific October, India's monsoon and
+  festive months) still show in backtest errors by region and month. A region × month season was tested and
+  gave no gain, so it was not adopted.
+* **Backordered units counted twice.** Where a backorder is shipped in a month absent from the stockout
+  file, that month's sales already include it: 13k units, 0.11% of reconstructed demand. Subtracting this
+  carry-over is a small correction for a later version; the current forecast and backtest use the same
+  truth definition throughout.
+* **Single-event findings.** Pre-buying (one large increase in seven winters), the strike and the capacity
+  increase each rest on one event, and the 16 lost accounts all fall in one year. The dashboard marks each.
+
 ## 5. Dashboard
 
 One Streamlit app with a top menu in four groups and one row of shared, cascading filters
@@ -200,12 +249,12 @@ Forecast & accuracy; all seven optional views from the brief are there too, plus
   unshipped demand, sudden account losses, the shutdown calendar) and what it means for the next 19 months (error avoided against
   the naive benchmark, the EV shift, the Orion retooling, the planner review list), each linked to its
   evidence.
-* **How the forecast works** follows one series through the method: recorded orders, the monthly demand
-  behind them and its forecast, and the forecast turned back into orders with P10–P90, next to that
-  series' own backtest error.
-* **Data health** shows one series as delivered next to its clean version, the ERP missing-row incident,
+* **How the forecast works** follows one SKU in one region through the method: recorded orders, the
+  monthly demand behind them and its forecast, and the forecast turned back into orders with P10–P90, next
+  to its own backtest error.
+* **Data health** shows one SKU in one region as delivered next to its clean version, the ERP missing-row incident,
   then one real raw record per kind of error. The *Anomaly monitor* explains errors versus real events.
-  *Stockouts & lost sales* shows losses by cause and family and the backorder double count.
+  *Stockouts & lost sales* shows losses by cause and family; its Method box holds the stockout accounting.
 * **What-if** reports indicator shocks (e.g. PMI −3) as a range: the sensitivities estimated on 2019–22
   and on 2023–26 disagree (the first half is dominated by the 2020–21 swing), so both are shown. Links with
   the wrong economic sign (demand rising as PMI falls) count as no effect. The EV index and price scenarios

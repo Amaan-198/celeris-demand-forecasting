@@ -139,8 +139,9 @@ Single-event findings say so. The story covers the whole data set, independently
    (blue step line), with a callout on an accumulated order. Alongside, order size versus months since the
    previous order, with the medians labelled on the one-, two- and three-month reference lines.
 2. **Stockouts hide demand.** Requested (red) versus shipped (grey), with the shortfall shaded and a
-   semiconductor-period callout. The aftermath chart compares 514 isolated episodes with 3,422 placebos:
-   the next month includes backorders, with no lasting difference in months 2–7. Value the units lost,
+   semiconductor-period callout. The aftermath chart compares 514 isolated stockout months (red dots) with
+   3,422 random months without a stockout (grey dots, labelled *normal months*): the next month includes
+   backorders, with no lasting difference in months 2–7. Value the units lost,
    without adding unobserved permanent account damage. Cause/family breakdowns are on Stockouts.
 3. **Aftermarket and Tier-1 Distributor pre-buy only before a large increase.** One highlighted winter against grey comparison
    winters, split by channel. Before the 9% January 2023 increase, Tier-1 Distributor and Aftermarket
@@ -161,10 +162,11 @@ Single-event findings say so. The story covers the whole data set, independently
 6. **A replacement is a new product.** Six historical transitions: 5 change technology; only 4 of 25
    predecessor series retain customer and region. Combined old-plus-new demand in year two is 0.75–2.32×
    predecessor demand, with a 2–3 month handover. Do not copy the old volume or regional mix.
-7. **Regional calendars and missing seasons.** Six year-by-month grids show recurring shutdowns and
-   moving Lunar New Year/Ramadan. The region-by-month backtest panel shows the current forecast's seasonal
-   misses, including Asia Pacific October and India monsoon/festive months. These remain review items;
-   the tested region/month model change was not adopted.
+7. **Every region has its own calendar; the events calendar misses some seasons.** Six year-by-month grids
+   show recurring shutdowns and moving Lunar New Year/Ramadan. Latin America's December slowdown is not in
+   the events calendar, and a region-by-month panel of past forecasts shows further regional seasons it
+   does not list (for example Asia Pacific October and India's June–August). Plan those months from the
+   region's own history.
 8. **EV growth slows as adoption levels off.** EV (green) and ICE (grey) demand relative to Universal,
    solid in history and dashed in the forecast, with end labels. The given EV index has its own panel.
    The forecast averages +16% EV and −6% ICE monthly demand against the last year.
@@ -173,15 +175,16 @@ Single-event findings say so. The story covers the whole data set, independently
    drive what-if ranges rather than the point forecast; the Macro page has the complete map.
 10. **What is left is noise.** A cloud of one month's deviation versus the next, correlation +0.02.
     A typical month is 23% from its usual level. The hindsight yardstick scores 26.6%; on matched rows,
-    the forecast scores 27.0%. Even knowing each series' total would reduce the all-series WAPE only
-    from 27.2% to 24.2%. Use P10–P90 ranges and review exceptions.
+    the forecast scores 27.0%. Even knowing in advance how much each part would sell in each region would
+    reduce WAPE only from 27.2% to 24.2%: the forecast is close to what is predictable. Use P10–P90 ranges
+    and review exceptions.
 
 The four chapters are *Orders are not demand* (1–3), *Customers change suddenly* (4–6),
 *The calendar and the market* (7–9), and *What is left* (10).
 
 Source: pipeline panel, latent demand, forecast, backtest, stockouts, SKU master, events, macro and insight
 outputs. Evidence lives in `celeris/analysis/discoveries.py` and `celeris/analysis/customers.py`.
-The ERP rows finding is on Data health; the backorder double count is on Stockouts & lost sales.
+The ERP rows finding is on Data health; the backorder accounting detail is in the Stockouts & lost sales Method box.
 
 ## Data health
 
@@ -195,8 +198,8 @@ need several); issue types found and the files they were found in. The note belo
 history used for forecasting has slightly fewer rows than the clean file: rows whose units could not be
 recovered stay missing (never zero), and stockout months without a sales row are added.
 
-**One series as delivered and after cleaning** (heading: how many rows had wrong or missing units). Pick a
-series with fixed units (the one with the most kinds of fix is first). Amber: the units as the extract
+**One SKU in one region as delivered and after cleaning** (heading: how many rows had wrong or missing
+units). Pick a SKU and region with fixed units (the one with the most kinds of fix is first). Amber: the units as the extract
 delivered them (a break where they were blank); grey: after cleaning; circles mark the fixed months,
 and hover gives the recorded value and the fix. Units were checked against revenue ÷ list price: a
 power-of-ten slip, a sign error or a blank that revenue can fill is fixed; a value that reconciles is kept.
@@ -236,9 +239,9 @@ negative units are the stories.
 
 **Answers:** where does demand come from, and how does it behave?
 
-**KPI cards.** Demand in the last 12 months; series with history (including series that ended
-before the forecast, so more than the 3,068 forecast series); customers and channels; the share of
-series-months with no order in the last year.
+**KPI cards.** Demand in the last 12 months; SKU-region pairs with history (including pairs that ended
+before the forecast, so more than the 3,068 forecast pairs); customers and channels; the share of
+SKU-region months with no order in the last year.
 
 **Where the volume is.** Treemap of the last 12 months' demand. Blocks are product families (fixed
 family colours); inside each, tiles by the breakdown chosen above the chart: *Region* (default),
@@ -257,7 +260,7 @@ it the lowest month of the last four years. Select a region to see its shutdown 
 a month outside the customer's ordering cycle, a plant-shutdown month, after a lost account's last order,
 or none of these (amber). A missing row is not a zero and is not counted.
 
-**Ordering cycle** (heading: share of series that do not order every month). Series by current cycle
+**Ordering cycle** (heading: share of SKU-region pairs that do not order every month). Pairs by current cycle
 (monthly, every second month, quarterly, 2 of every 3 months), with a six-month pattern of each beside it.
 Table, one row per series: SKU, region, customer, channel, powertrain, ordering cycle, demand class
 (Syntetos–Boylan, last 36 months; explained under the table), ADI (average months between
@@ -278,7 +281,7 @@ the context line also gives the number of rows), real events (stockouts, cycle c
 events: modelled, not removed), outliers (kept: unusual but no evidence of error), master-data conflicts
 (the SKU master contradicts the transactions).
 
-**Flagged points on a series.** Pick a series; the page opens on the one that needed the most kinds of
+**Flagged points on one SKU in one region.** Pick a SKU and region; the page opens on the one that needed the most kinds of
 correction (counted by kind, so one issue repeated on every row does not dominate; ties go to more kinds of
 unit fix), and each option shows its number of fixes and of real events. The chart shows:
 
@@ -290,14 +293,14 @@ unit fix), and each option shows its number of fixes and of real events. The cha
   outlier (kept), amber ■ master-data conflict. Shapes distinguish categories without extra colours.
 
 Hover a marker for its type, reason and action (unit fixes also give the value as recorded); click a legend
-entry to hide a category. Amber-ruled notes under the chart state the series' ordering-cycle changes,
+entry to hide a category. Amber-ruled notes under the chart state its ordering-cycle changes (with the month),
 customer switches, holiday shutdowns or lost account.
 
 **How each kind was told apart** (heading: how many real or unusual points were kept). One row per kind
 of entry: category, number of entries, how it was recognised (the rule behind the flag) and what was done.
 Data errors are one row; Data health shows each kind with a real record.
 
-**Anomaly register.** *This series* or *Whole register*, and an optional type filter. One row per entry:
+**Anomaly register.** *This SKU and region* or *Whole register*, and an optional type filter. One row per entry:
 id, category, type, month (or from/to), SKU, region, customer, observed and expected values, reason,
 action, source file. Columns with no values for the rows shown are hidden. Up to 5,000 rows are shown;
 the full file is `outputs/anomalies/anomaly_register.csv` (also on *Data download*).
@@ -321,11 +324,10 @@ month late (grey), with values labelled; hover gives the number of months. The l
 main cause and family, and the share shipped late. A second ranked bar chart shows lost units by family.
 The requested-versus-shipped timeline lives on *What the data hides*, so this page focuses on where to act.
 
-**Backorders counted twice.** Across the full data set, 13k units (0.11% of reconstructed demand) are
-counted twice when a backorder arrives in a following month absent from the stockout file. The what/why/do
-block explains the accounting and the planned correction. The current forecast and backtest keep their
-existing truth definition; the correction is a later model item. Method gives the accounting identity
-and the bound by next-month shipments. This evidence is independent of page filters.
+**Method** (collapsed, under the family chart). The fill-rate formula and the stockout file's accounting
+identity (requested + carried in = shipped + backordered + lost). It also notes that backordered units
+shipped in a month absent from the stockout file stay in that month's sales, so 13k units (0.11% of
+reconstructed demand, whole data set) count in both months.
 
 **All recorded stockout months** (collapsed). Month, SKU, region, family, requested, carried in,
 shipped, backordered, lost, fill rate (grey bar; blank when nothing was requested), days out of stock and
@@ -381,7 +383,7 @@ Source: `leadlag`, `leadlag_mom`, `leadlag_stability`, `family_index`, `ev_index
 **Answers:** how does the method turn lumpy orders into a forecast, shown on one real series?
 
 **Controls.** *Ordering cycle* (quarterly is the default, where the method matters most; then every
-second month, 2 of every 3 months, monthly) and *Series* (largest first by the last 12 months' demand;
+second month, 2 of every 3 months, monthly) and *SKU and region* (largest first by the last 12 months' demand;
 lost accounts and new launches are not offered).
 
 **KPI cards.** The series' ordering cycle and the months it orders in; the monthly demand behind
@@ -416,8 +418,8 @@ Demo: the opening of the demo video; then switch to *Monthly* to show the same s
 
 **KPI cards.** Backtest WAPE of the final model and how much lower it is than seasonal naive; bias
 (negative = forecast below actuals); rows scored (origins × up to 19 months); the WAPE when the blend
-weight for each origin is chosen on the other origins only (computed on all series; the context line
-says so when a filter is on).
+weight for each origin is chosen on the other origins only (computed on the whole data set; the context
+line says so when a filter is on).
 
 **Timeline with backtest forecasts.** History, forecast and range as on the overview, plus dotted blue
 paths: what the method forecast 1–12 months ahead from each October origin, drawn over what actually
@@ -450,9 +452,9 @@ slider picks one. Each frame shows actual
 demand (grey), the forecast made at that origin (blue) and seasonal naive (grey dotted), with that
 origin's WAPE for both in the title.
 
-**Forecasts are bottom-up** (heading: the submitted total and its gap to the unrounded P50, which comes
-only from rounding each row to whole units). Every family, region, channel or customer total is a sum of
-the same SKU × region × month rows; aggregate ranges come from the backtest errors of that aggregate.
+**Forecasts are bottom-up** (heading: the submitted total that every aggregate adds up to; the line
+below gives the small gap to the unrounded P50, which comes only from rounding each row to whole units).
+Every family, region, channel or customer total is a sum of the same SKU × region × month rows; aggregate ranges come from the backtest errors of that aggregate.
 
 Source: `backtest_rows`, `backtest_metrics` (`celeris/evaluation/backtest.py`), `forecast_detailed`.
 Demo: press *Play* on the replay.
@@ -570,14 +572,14 @@ Logic: `celeris/planning/procurement.py`.
 
 ![Planner exceptions](img/exceptions.png)
 
-**Answers:** which series should a planner look at before the forecast is used?
+**Answers:** which SKU-region pairs should a planner look at before the forecast is used?
 
-**KPI cards.** Series to review (of all series in the selection); units at stake (gap between the
+**KPI cards.** SKU-region pairs to review (of all pairs in the selection); units at stake (gap between the
 forecast and the recent run-rate over the window); lost accounts (forecast set to zero); large moves
 (forecast ±30 % against the last 12 months).
 
-**Why series are flagged.** Amber bars: series per reason. Wrapped labels keep a fixed pixel gap before
-the bars. **Click a bar** to list only those series;
+**Why SKU-region pairs are flagged.** Amber bars: pairs per reason. Wrapped labels keep a fixed pixel gap
+before the bars. **Click a bar** to list only those pairs;
 double-click the chart to show all again (the note above the table says which filter is active).
 
 **The list** (largest units at stake first). SKU, region, customer, the reason, then units at stake,
@@ -606,5 +608,5 @@ intermittency cover the whole data set. Files are generated when you click:
 | `anomaly_register.csv` | The anomaly register |
 | `backtest_rows.csv` | Backtest forecasts and actuals, all methods |
 | `leadlag.csv` | Macro lead/lag correlations |
-| `intermittency.csv` | Ordering cycle and intermittency class per series |
+| `intermittency.csv` | Ordering cycle and intermittency class per SKU and region |
 | `data_quality.json` | The data-quality report (not filtered) |

@@ -23,7 +23,8 @@ n_ended = int((~hist_keys.isin(D.apply(D.forecast()).groupby(["SKU_ID", "Region"
 previous = h[h["Date"].between(w.shift(-24), w.shift(-13))]["Demand"].sum()
 recent_months = CH.monthly(recent, ["Demand"])
 ui.summary(
-    f"<b>{CH.fmt(recent['Demand'].sum())} units</b> of demand in the last year across <b>{n_series:,} series</b>. "
+    f"<b>{CH.fmt(recent['Demand'].sum())} units</b> of demand in the last year across <b>{n_series:,} SKU-region "
+    "pairs</b>. "
     "Check order cycles and missing months before treating a quiet month as falling demand."
 )
 ui.kpis(
@@ -38,7 +39,7 @@ ui.kpis(
             ),  # history: the latest month in dark grey, not forecast blue
         ),
         (
-            "Series with history",
+            "SKU-region pairs with history",
             f"{n_series:,}",
             f"incl. {n_ended} ended before the forecast" if n_ended > 0 else f"{h['SKU_ID'].nunique():,} SKUs",
         ),
@@ -46,7 +47,7 @@ ui.kpis(
         (
             "Zero-order months",
             f"{(recent['Units_Sold'] == 0).mean():.0%}" if len(recent) else "–",
-            "of series-months in the last year",
+            "of SKU-region months in the last year",
         ),
     ]
 )
@@ -211,13 +212,13 @@ tab = last.merge(ic, on=["SKU_ID", "Region"], how="left", suffixes=("", "_ic"))
 tab = tab.join(sk[["Lifecycle_Status", "Replaces_SKU"]], on="SKU_ID")
 tab["cycle"] = tab["regime"].map(regime_name)
 monthly = (tab["cycle"] == "monthly").mean()
-ui.section(f"{1 - monthly:.0%} of series do not order every month")
+ui.section(f"{1 - monthly:.0%} of SKU-region pairs do not order every month")
 c1, c2 = st.columns([1.3, 1], gap="large", vertical_alignment="center")
 order = ["monthly", "every 2nd month", "quarterly", "2 of every 3 months"]
 v = tab["cycle"].value_counts().reindex(order[::-1]).dropna().astype(int)
 with c1:
-    ui.chart(CH.ranked_bars(v, "Current ordering cycle", hover="%{y}: %{x:,} series", sort=False))
-    ui.source(f"Source: latest detected cycle for {len(tab):,} series in the pipeline history.")
+    ui.chart(CH.ranked_bars(v, "Current ordering cycle", hover="%{y}: %{x:,} SKU-region pairs", sort=False))
+    ui.source(f"Source: latest detected cycle for {len(tab):,} SKU-region pairs in the pipeline history.")
 with c2:
     glyph = {"monthly": "■■■■■■", "every 2nd month": "■□■□■□", "quarterly": "■□□■□□", "2 of every 3 months": "■■□■■□"}
     st.markdown(
@@ -228,7 +229,7 @@ with c2:
             for c in order
         )
         + "<div class='note' style='margin-top:0.6rem'>Each order covers the months since the previous one. "
-        "Cycles are detected per series and can change over time.</div>",
+        "Cycles are detected per SKU and region and can change over time.</div>",
         unsafe_allow_html=True,
     )
 show = tab[

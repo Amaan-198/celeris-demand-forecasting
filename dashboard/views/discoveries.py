@@ -133,7 +133,8 @@ CHAPTERS = [
 NUM = {k: i + 1 for i, k in enumerate(k for c in CHAPTERS for k in c[4])}
 
 ui.summary(
-    f"What customers order is not what they need. <b>{not_monthly:.0%}</b> of series order in lumps, stockouts hid "
+    f"What customers order is not what they need. <b>{not_monthly:.0%}</b> of SKU-region pairs order in lumps, "
+    "stockouts hid "
     f"<b>{lost_units / asked:.0%}</b> of requests in shortage months, and accounts stop at full volume. "
     f"{len(NUM)} findings in four chapters, each with what it means and what to do."
 )
@@ -174,7 +175,8 @@ chapter(0)
 # ---------------------------------------------------------------- 1 lumps
 heading("lumps")
 ui.wwd(
-    f"<b>{not_monthly:.0%}</b> of series order every second month, quarterly or two months in three, at fixed "
+    f"<b>{not_monthly:.0%}</b> of SKU-region pairs order every second month, quarterly or two months in three, at "
+    "fixed "
     "points in the calendar. Each order carries the demand of every month since the last one: an order placed one "
     f"month after the previous is a median <b>{lumps.at[1, 'median']:.1f}</b> months' worth, after two months "
     f"<b>{lumps.at[2, 'median']:.1f}</b>, after three <b>{lumps.at[3, 'median']:.1f}</b>.",
@@ -332,7 +334,7 @@ with c2:
     labels = {"during": "During the stockout", "1-1": "The next month", "2-7": "2 to 7 months later"}
     rows_ = [k for k in ("during", *nxt) if k in labels]
     fig = go.Figure()
-    for kind, color, name in [("placebo", T.HISTORY_LIGHT, "normal months"), ("stockout", T.RED, "stockouts")]:
+    for kind, color, name in [("placebo", T.HISTORY, "normal months"), ("stockout", T.RED, "stockouts")]:
         v = af.loc[kind, rows_].to_numpy(dtype=float)
         fig.add_trace(
             go.Scatter(
@@ -354,8 +356,20 @@ with c2:
             )
         )
     fig.add_vline(x=0, line=dict(color=T.AXIS, width=1))
+    # direct label (G2) on the grey dot of the row where the red dot sits far away, so the two never touch;
+    # an annotation, so its background keeps the zero line from running through the text
+    grey_row = "1-1" if "1-1" in rows_ else rows_[0]
+    fig.add_annotation(
+        x=float(np.expm1(af.at["placebo", grey_row])),
+        y=labels[grey_row],
+        text="normal months",
+        showarrow=False,
+        yshift=15,
+        font=dict(size=11.5, color=T.INK2),
+        bgcolor=T.rgba(T.PAPER, 0.9),
+    )
     fig.update_layout(
-        title=f"After a {T.span('stockout', T.RED)}, demand {T.span('recovers', T.HISTORY)}",
+        title=f"Demand after a {T.span('stockout', T.RED)} against {T.span('normal months', T.HISTORY)}",
         height=320,
         hovermode="closest",
         showlegend=False,
@@ -365,7 +379,7 @@ with c2:
             tickangle=0,
             range=[-0.08, 0.2],  # room for the labels right of the dots
             showspikes=False,
-            title="demand against similar series",
+            title="demand against the same family and region",
         ),
         yaxis=dict(autorange="reversed", ticksuffix="  ", showgrid=False),
     )
@@ -379,8 +393,9 @@ ui.method(
     f"Right chart: {int(ws['episodes'])} isolated stockout months of monthly buyers (no other stockout within seven "
     "months either side). Demand (requested units during the stockout) is compared with the series' own median "
     "of the 12 months before, minus the same for the other series of its product family and region in the same "
-    f"months. Grey dots: the same measure on {int(wo['episodes']):,} random months without a stockout. The next "
-    "month runs high because backordered units are shipped then and counted again (see Stockouts & lost sales). "
+    f"months. Grey dots: the same measure on {int(wo['episodes']):,} random months without a stockout, the "
+    "baseline for normal month-to-month movement. The next month runs high because backordered units are shipped "
+    "then. "
     "The larger change is rounded to one significant figure in the label; hover gives the precise value."
 )
 
@@ -558,7 +573,7 @@ with c2:
         yaxis=dict(visible=False, range=[0, 1.3]),
     )
     ui.chart(fig)
-effect(f"{loss['accounts']} series are lost accounts: their forecast is zero.")
+effect(f"The {loss['accounts']} lost accounts are forecast at zero.")
 ui.method(
     "Lost accounts are the series the anomaly register marks as lost. Their last year and last three months are "
     "compared with the same months a year earlier, pooled over all of them "
@@ -742,15 +757,16 @@ ui.wwd(
     f"<b>{top.at['North America', 'index']:.1f}×</b> every July. Asia Pacific follows Lunar New Year (January or "
     f"February) and Middle East & Africa follows Ramadan, about {abs(drift):.0f} days earlier each year. Latin "
     f"America slows to {top.at['Latin America', 'index']:.1f}× every December, which the events calendar does not "
-    "list, and smaller regional seasons are missing from it too: the forecast runs "
+    "list. Smaller regional seasons are missing from it too; replaying past forecasts shows them as months that "
+    "run high or low against the region's usual pattern: "
     + ", ".join(
         f"{r.bias:+.0%} in {r.Region} {pd.Timestamp(2000, int(r.month), 1):%B}" for r in strong.head(4).itertuples()
     )
-    + " against the region's own average error.",
-    "A region's quiet month is not a drop in demand and its busy month is not growth. Missed seasons put the "
-    "forecast too high in some months and too low in others, even when the year is right.",
-    "Expect each region's own dips in their months. Until the model learns region-specific seasons, adjust the "
-    "months the forecast is known to miss (lower in the months marked high, higher in those marked low).",
+    + ".",
+    "A region's quiet month is not a drop in demand and its busy month is not growth. A calendar that lists only "
+    "some seasons makes the others look like random swings.",
+    "Expect each region's own dips in their months, including the seasons the events calendar leaves out: plan "
+    "those months from the region's own history, not from the calendar alone.",
 )
 ui.chart(CH.calendar_heatmap(cal, regions))
 ui.note(CH.calendar_legend())
@@ -773,8 +789,8 @@ fig = go.Figure(
     )
 )
 fig.update_layout(
-    title=f"Where the backtest forecast ran {T.span('high', T.FORECAST)} or {T.span('low', T.AMBER)}, "
-    "by region and month",
+    title=f"Seasons beyond the events calendar: months that ran {T.span('high', T.FORECAST)} or "
+    f"{T.span('low', T.AMBER)} in past forecasts",
     height=290,
     hovermode="closest",
     xaxis=dict(
@@ -797,7 +813,7 @@ effect(
     )
     + ". The moving ones follow the calendar: "
     + "; ".join(f"{n} {', '.join(m)}" for n, m in in_window.items() if m)
-    + ". Region-specific seasons beyond these are not in the model yet."
+    + "."
 )
 ui.method(
     "Calendar: each cell is the region's average demand per series in that month against a centred 13-month median "
@@ -965,12 +981,12 @@ chapter(3)
 heading("noise")
 ui.wwd(
     f"A typical month is <b>{ns['median_abs_pct']:.0%}</b> off its usual level, and that miss says nothing about "
-    f"the next month (correlation {ns['corr']:+.2f} over {ns['n']:,} pairs). Even knowing each series' true total "
-    f"over the forecast months in advance would cut the error only from {lvl['wape']:.1%} to {lvl['oracle']:.1%}; "
-    "and nothing known at the forecast date predicts which series will run high.",
-    f"About {lvl['wape']:.0%} error (WAPE) is close to the floor for this data, not a model that can be tuned much "
-    "further. Single months will miss; totals and ranges hold.",
-    "Plan with the P10–P90 range, not the single number; review series on the exception list instead of chasing "
+    f"the next month (correlation {ns['corr']:+.2f} over {ns['n']:,} pairs). Even knowing in advance how much each "
+    f"part would sell in each region over the forecast months would cut the error only from {lvl['wape']:.1%} to "
+    f"{lvl['oracle']:.1%}.",
+    f"About {lvl['wape']:.0%} error (WAPE) is close to the floor for this data: most of what remains is month-to-month "
+    "noise that no forecast can know. Single months will miss; totals and ranges hold.",
+    "Plan with the P10–P90 range, not the single number; review the parts on the exception list instead of chasing "
     "last month's number.",
 )
 c1, c2 = st.columns([1, 1.1], gap="large", vertical_alignment="center")
@@ -1017,7 +1033,8 @@ with c1:
     ui.chart(fig)
 with c2:
     effect(
-        "Chasing last month's number would add error, so the forecast estimates each series' level and structure "
+        "Chasing last month's number would add error, so the forecast estimates the level and structure of every SKU "
+        "in every region "
         "(cycle, calendar, lifecycle) and leaves the noise alone. As a yardstick, setting each monthly buyer's "
         f"month to the median of the six months either side, which takes hindsight, misses by {ns['bench_wape']:.1%} "
         f"(WAPE). On the same backtest months the forecast, made 1 to {metrics_h} months ahead, misses by "

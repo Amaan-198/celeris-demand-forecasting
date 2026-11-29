@@ -152,6 +152,7 @@ def drop_empty(df, keep: tuple = ()):
 
 
 TOOLBAR_STRIP, LEGEND_ROW = 30, 34  # px: title + toolbar line; legend line just above the plot
+LEGEND_GAP = "\u00a0" * 4  # extra space after each horizontal legend entry
 
 
 def _top_legend(fig) -> bool:
@@ -203,6 +204,12 @@ def chart(fig, key: str | None = None, select: bool = False):
             )
         )
     reserve_top(fig)
+    if _top_legend(fig):
+        # Plotly leaves only ~5 px between horizontal legend entries, so one entry's label runs into the next
+        # entry's line symbol. Trailing no-break spaces (ordinary spaces collapse in SVG) open the gap.
+        for tr in fig.data:
+            if tr.name and not tr.name.endswith(LEGEND_GAP):
+                tr.name += LEGEND_GAP
     kw = dict(on_select="rerun", selection_mode="points") if select else {}
     return st.plotly_chart(fig, width="stretch", config=T.PLOT_CONFIG, key=key, theme=None, **kw)
 

@@ -393,5 +393,5 @@ def apply(df: pd.DataFrame) -> pd.DataFrame:
 def filter_caption() -> str:
     act = {LABELS[c]: v for c, v in active_filters().items() if v}
     if not act:
-        return "All series"
+        return "All SKUs and regions"
     return " · ".join(f"{k}: {', '.join(v[:3])}{' +' + str(len(v) - 3) if len(v) > 3 else ''}" for k, v in act.items())

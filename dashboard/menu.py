@@ -106,7 +106,7 @@ GROUPS: dict[str, list[Page]] = {
             "exceptions",
             "Planner exceptions",
             "flag",
-            "Series where the forecast departs from recent demand or rests on a judgement to confirm.",
+            "SKU-region pairs where the forecast departs from recent demand or rests on a judgement to confirm.",
         ),
         Page("downloads", "Data download", "download", "Filtered extracts of every pipeline output."),
     ],

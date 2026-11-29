@@ -88,7 +88,7 @@ def ordering_cycles(history: pd.DataFrame) -> Finding | None:
         return None
     kinds = lumpy.map(regime_name).value_counts()
     return Finding(
-        f"{len(lumpy) / len(cyc):.0%} of series order in lumps",
+        f"{len(lumpy) / len(cyc):.0%} of SKU-region pairs order in lumps",
         f" ({', '.join(kinds.index[:3])}): each order carries the demand of every month since the last one, so "
         "the forecast is made on the demand behind the orders, not on the orders.",
         "discoveries",
@@ -186,7 +186,8 @@ def customer_events(forecast: pd.DataFrame, events: pd.DataFrame) -> Finding | N
     what = desc.iloc[0] if len(desc) else f"customer event at {cust} ({region})"
     return Finding(
         f"{change:+.0%} {cust.split()[0]}, {when}",
-        f": {what[0].lower() + what[1:]}, about {units_text(lost_units)} fewer units across {len(during)} series.",
+        f": {what[0].lower() + what[1:]}, about {units_text(lost_units)} fewer units across {len(during)} SKU-region "
+        "pairs.",
         "exceptions",
     )
 
@@ -209,7 +210,7 @@ def review_list(n_series: int, n_total: int, at_stake: float) -> Finding | None:
     if n_series == 0:
         return None
     return Finding(
-        f"{n_series} of {n_total:,} series to review",
+        f"{n_series} of {n_total:,} SKU-region pairs to review",
         f": they rest on a judgement or move sharply, about {units_text(at_stake)} units at stake.",
         "exceptions",
     )

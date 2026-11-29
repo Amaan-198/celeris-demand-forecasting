@@ -41,9 +41,9 @@ ui.kpis(
 
 # ---------------------------------------------------------------- series view
 ui.section(
-    "Flagged points on a series",
+    "Flagged points on one SKU in one region",
     "Crosses (✕) are data errors that were fixed, dots (●) real events that were modelled, diamonds (◆) unusual "
-    "months kept as they are; the legend gives the colours. The series shown first needed the most kinds of "
+    "months kept as they are; the legend gives the colours. The SKU and region shown first needed the most kinds of "
     "correction.",
 )
 series_reg = reg.dropna(subset=["SKU_ID", "Region", "Date_From"])
@@ -59,7 +59,7 @@ show = [k for k in fixed.index if k in set(all_series)]
 default = show[0] if show else (rank.index[0] if len(rank) else all_series[0])
 c1, _ = st.columns([1.3, 2])
 sel = c1.selectbox(
-    "Series",
+    "SKU and region",
     all_series,
     index=all_series.index(default),
     format_func=lambda k: f"{k[0]}, {k[1]} ({fixed['fixes'].get(k, 0)} fixes, {rank.get(k, 0)} events)",
@@ -151,9 +151,9 @@ ui.chart(fig)
 ui.source(
     "Source: anomaly register and cleaned history. "
     + (
-        f"{len(a):,} entries for this series; "
+        f"{len(a):,} entries for this SKU and region; "
         if len(a) == n_series
-        else f"{len(a):,} of the series' {n_series:,} entries have a month and are marked; "
+        else f"{len(a):,} of its {n_series:,} entries have a month and are marked; "
     )
     + "marker shape identifies the category."
 )
@@ -165,8 +165,11 @@ facts = reg[
 if len(facts):
     st.markdown(
         "".join(
-            f"<div class='attn' style='margin-bottom:6px'><b>{NICE(t).capitalize()}.</b> {r}</div>"
-            for t, r in zip(facts["type"], facts["reason"])
+            f"<div class='attn' style='margin-bottom:6px'><b>{NICE(t).capitalize()}"
+            + (f", {pd.Period(d, 'M'):%b %Y}" if isinstance(d, str) and t != "lost_account" else "")
+            # the bold label already names the kind; do not repeat it ("Ordering cycle changed: ...")
+            + f".</b> {str(r).removeprefix('Ordering cycle changed: ')}</div>"
+            for t, r, d in zip(facts["type"], facts["reason"], facts["Date_From"])
         ),
         unsafe_allow_html=True,
     )
@@ -193,7 +196,7 @@ ui.text_table(
 # ---------------------------------------------------------------- register
 ui.section("Anomaly register")
 scope = st.segmented_control(
-    "Rows", ["This series", "Whole register"], default="This series", label_visibility="collapsed"
+    "Rows", ["This SKU and region", "Whole register"], default="This SKU and region", label_visibility="collapsed"
 )
 view = reg[(reg["SKU_ID"] == sel[0]) & (reg["Region"] == sel[1])] if scope != "Whole register" else reg
 types = st.multiselect("Type", sorted(view["type"].unique()), format_func=NICE, placeholder="All types")

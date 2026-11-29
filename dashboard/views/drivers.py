@@ -139,7 +139,8 @@ else:
 # ---------------------------------------------------------------- EV
 ui.section(
     f"{T.span('EV parts', T.EV)} move with the EV adoption index, {T.span('ICE parts', T.ICE)} against it",
-    "Monthly demand of EV and ICE parts relative to universal parts (each series against its own average, so new "
+    "Monthly demand of EV and ICE parts relative to universal parts (each SKU in each region against its own "
+    "average, so new "
     "SKUs do not count as growth), plotted against the index for the same month. How this plays out over time and "
     "in the forecast window is on What the data hides.",
 )

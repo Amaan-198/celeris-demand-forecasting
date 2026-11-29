@@ -14,13 +14,14 @@ if table.empty:
     st.info("No forecast for this selection. Clear a filter to see more series.")
     st.stop()
 ui.summary(
-    f"Review <b>{len(ex):,} of {len(table):,} series</b>, with <b>{CH.fmt(ex['at_stake'].sum())} units at stake</b>. "
+    f"Review <b>{len(ex):,} of {len(table):,} SKU-region pairs</b>, with <b>{CH.fmt(ex['at_stake'].sum())} units at "
+    "stake</b>. "
     "Confirm customer changes and planning assumptions before releasing the orders."
 )
 
 ui.kpis(
     [
-        ("Series to review", f"{len(ex):,}", f"of {len(table):,} in this selection"),
+        ("SKU-region pairs to review", f"{len(ex):,}", f"of {len(table):,} in this selection"),
         ("Units at stake", CH.fmt(ex["at_stake"].sum()), f"forecast vs run-rate, {w.months} months"),
         ("Lost accounts", f"{int(table[EX.LOST].sum())}", "forecast set to zero"),
         ("Large moves", f"{int((table[EX.UP] | table[EX.DOWN]).sum())}", "forecast ±30% vs the last 12 months"),
@@ -30,7 +31,7 @@ ui.kpis(
 cnt = table.loc[ex.index, EX.RULES].sum()
 cnt = cnt[cnt > 0].astype(int)
 fig = CH.ranked_bars(
-    cnt, "Why series are flagged", color=T.AMBER, hover="%{y}: %{x:,} series", height=70 + 40 * len(cnt)
+    cnt, "Why SKU-region pairs are flagged", color=T.AMBER, hover="%{y}: %{x:,} pairs", height=70 + 40 * len(cnt)
 )
 fig.update_yaxes(
     tickmode="array",
@@ -42,14 +43,15 @@ fig.update_yaxes(
 event = ui.chart(fig, key="reasons", select=True)
 ui.source(
     "Source: planner exception rules applied to pipeline history, forecast and anomaly register. "
-    "A series can have several flags."
+    "A SKU-region pair can have several flags."
 )
 picked = sorted({p["y"] for p in (event.selection.points if event else [])})
 view = ex if not picked else ex[table.loc[ex.index, picked].any(axis=1)]
 ui.note(
-    f"Showing the {len(view):,} series flagged for: {'; '.join(picked).lower()}. Double-click the chart to show all."
+    f"Showing the {len(view):,} SKU-region pairs flagged for: {'; '.join(picked).lower()}. Double-click the chart to "
+    "show all."
     if picked
-    else "Click a bar to list only those series. Largest units at stake first."
+    else "Click a bar to list only those SKU-region pairs. Largest units at stake first."
 )
 
 out = view.reset_index()[

@@ -117,9 +117,12 @@ if units:  # the moments that explain the line (G3), placed on the selection's o
     ev_rows = f[f["customer_event"]]
     if len(ev_rows):
         t = pd.Timestamp(sorted(ev_rows["Date"].unique())[0])
-        y = float(fm.set_index("Date").loc[t, "P50"])
+        row = fm.set_index("Date").loc[t]
         cust = ev_rows["Customer_Name"].iloc[0].split()[0]
-        CH.callout(fig, t, y, f"{cust} retooling", ax=-10, ay=48)
+        # text below the whole P10–P90 band (in data units, so it clears the band at any filter and height),
+        # with the leader line up to the P50 line
+        below = float(fm["P10"].min()) - 0.06 * float(fm["P90"].max())
+        CH.callout(fig, t, float(row["P50"]), f"{cust} retooling", ax=-10, ay=max(below, 0), ayref="y", yanchor="top")
     last = fm.iloc[-1]
     CH.end_label(fig, last["Date"], last["P50"], f"<b>{CH.fmt(last['P50'])}</b>", T.FORECAST)
     fig.update_layout(margin=dict(r=56))

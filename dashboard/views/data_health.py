@@ -1,3 +1,4 @@
+import re
 from textwrap import fill
 
 import numpy as np
@@ -83,13 +84,14 @@ if rank:
     ui.section(
         f"{n_units:,} rows had wrong or missing units: "
         f"{T.span('as delivered', T.AMBER)} and {T.span('clean', T.HISTORY)} tell different stories",
-        "One series as the extract delivered it and after cleaning. Units were checked against revenue ÷ list price: "
+        "One SKU in one region as the extract delivered it and after cleaning. Units were checked against revenue ÷ "
+        "list price: "
         "a power-of-ten slip, a sign error or a blank that revenue can fill is fixed; a value that reconciles is "
         "kept, however unusual.",
     )
     c1, _ = st.columns([1.3, 2])
     pick = c1.selectbox(
-        "Series with fixed units (most kinds of fix first)", rank, format_func=lambda k: f"{k[0]}, {k[1]}"
+        "SKU and region with fixed units (most kinds of fix first)", rank, format_func=lambda k: f"{k[0]}, {k[1]}"
     )
     tc = D.load("train_clean")
     cs = tc[(tc["SKU_ID"] == pick[0]) & (tc["Region"] == pick[1])].sort_values("Date")
@@ -353,6 +355,9 @@ macro_issues = iss[iss["file"] == "macro_indicators.csv"]
 if len(macro_issues):
     ui.note(
         f"Macro indicators: {int(macro_issues['rows'].sum())} values corrected ("
-        + "; ".join(f"{r.issue.replace('_', ' ')}: {r.action}" for r in macro_issues.itertuples())
+        # the cleaning log writes multipliers as "x100"; show them with the multiplication sign like the rest
+        + re.sub(
+            r"\bx(?=\d)", "×", "; ".join(f"{r.issue.replace('_', ' ')}: {r.action}" for r in macro_issues.itertuples())
+        )
         + "). They feed the what-if scenarios, not the point forecast."
     )
