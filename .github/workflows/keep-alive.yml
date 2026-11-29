@@ -22,7 +22,7 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Open the dashboard
         env:
-          APP_URL: https://celeris-demand-forecasting.streamlit.app
+          APP_URL: https://demand-forecast-planning.streamlit.app
         run: |
           python - <<'PY'
           import os, re, time
