@@ -1,7 +1,7 @@
 """What the data hides: the story of the sales history in four chapters around one idea, orders are not
 demand. Each finding says what happens, why it matters and what to do, shows one chart of evidence and
 keeps the technical detail in a Method box. Whole data set (no filters); evidence from
-celeris/analysis/discoveries.py (v1 findings) and celeris/analysis/customers.py (v2 findings)."""
+celeris/analysis/discoveries.py and celeris/analysis/customers.py."""
 
 import numpy as np
 import pandas as pd
@@ -19,8 +19,8 @@ from celeris.analysis.insights import MAX_LEAD
 from celeris.data import panel as P
 
 w = D.window()
-E = D.discoveries()  # v1 evidence tables
-S = D.story()  # v2 evidence
+E = D.discoveries()  # evidence tables (discoveries.py)
+S = D.story()  # evidence (customers.py)
 metrics = D.load("backtest_metrics")["models"]
 card = D.model_card()
 stock = D.stockouts()

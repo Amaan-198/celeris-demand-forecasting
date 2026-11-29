@@ -16,6 +16,7 @@ __pycache__/
 /.claude/
 /reports/problem_statement.pdf
 # AI-assistant working files and scratch notes (kept locally, not part of the repo)
+/CLAUDE.md
 /CLAUDE.local.md
 /AGENTS.md
 /scratch/

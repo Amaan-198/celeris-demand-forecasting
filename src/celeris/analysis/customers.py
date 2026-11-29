@@ -1,6 +1,6 @@
-"""Evidence for the v2 findings about customers, products, seasons and the stockout file.
+"""Evidence for the findings about customers, products, seasons and the stockout file.
 
-Companion to ``discoveries.py`` (v1 findings): each function measures one finding from the pipeline
+Companion to ``discoveries.py``: each function measures one finding from the pipeline
 outputs, so the dashboard shows computed figures, never typed-in ones. Measures avoid the model they
 inform: they use plain demand (requested units in a listed stockout month, units sold otherwise) and
 compare a group with its peers in the same months, so that market-wide moves cancel out.

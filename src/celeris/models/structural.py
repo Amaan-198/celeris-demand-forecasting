@@ -42,7 +42,7 @@ class Params:
     cold_start: bool = True  # forecast series without history (new launches)
     cold_scale: float = 0.6  # calibration of the cold-start level prior (backtested)
     ramp_months: int = 12  # launch ramp-up profile length (months since launch, 0 = off)
-    entry_ramp: bool = False  # v2: a series also ramps up from its region's market entry (events calendar)
+    entry_ramp: bool = False  # a series also ramps up from its region's market entry (events calendar)
     # SKU path (v2): an SKU's demand drifts on a path shared by all its regions that persists for months
     # (autocorrelation ~0.5 at 1 month, ~0.2 at 12, ~0 by 18-24), while a series' own deviation from it
     # is close to white noise. The recent SKU deviation from the series levels is pooled over regions

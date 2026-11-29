@@ -1,10 +1,8 @@
 # Celeris demand forecasting and planning
 
-[![Celeris v2: orders are not demand; history and the planning forecast](docs/img/banner.png)](docs/dashboard_guide.md)
+[![Celeris: orders are not demand; history and the planning forecast](docs/img/banner.png)](docs/dashboard_guide.md)
 
-**This version (v2):** improved model, findings and dashboard; the dashboard runs locally ([Quick start](#1-quick-start)).<br>
-**Earlier version (v1), still online:** [dashboard](https://demand-forecast-planning.streamlit.app) ·
-[demo video](https://youtu.be/VxaquCx3BBQ)<br>
+**Dashboard:** Streamlit, runs locally ([Quick start](#1-quick-start))<br>
 **Docs:** [Dashboard guide](docs/dashboard_guide.md) · [Final forecast (submission.csv)](outputs/submissions/submission.csv)
 
 Forecast of **unconstrained monthly demand** for 3,068 SKU × region series (Nov 2026 → May 2028), built from a messy
@@ -13,10 +11,10 @@ ERP extract, plus a 14-page planning dashboard. MKS AI/ML Hackathon, Phase 2 (so
 | | |
 |---|---|
 | **Final forecast** | `outputs/submissions/submission.csv` (58,219 rows, `Date,SKU_ID,Region,Units_Sold_Forecast`): **2,735,620 units** (2.74M) for Nov 2026 – May 2028, +1.7% on the previous 19 months; likely range 2.59M–3.05M (P10–P90) |
-| **Accuracy (rolling-origin backtest, 19-month horizon)** | **v1 submitted: WAPE 27.20%, bias −3.83%; v2: WAPE 27.18%, bias −3.48%**. Seasonal naive 38.3%; accuracy is unchanged in practice. |
-| **Business impact (v2)** | about 182k fewer units of forecast error a year than repeating last year's orders; 242 of 3,068 SKU-region pairs flagged for a planner, with 48k units at stake (a review priority, not avoidable loss) |
-| **Close to the limit** | a hindsight yardstick misses by 26.6%; on the same monthly-buyer rows, v1 misses by 27.1% and v2 by 27.0%. Knowing in advance how much each SKU would sell in each region would cut v2 WAPE only from 27.2% to 24.2%. |
-| **Ranges** | P10/P50/P90 per row: held-out P10–P90 coverage v1 86.0%, v2 86.2% (nominal 80%, so slightly conservative) |
+| **Accuracy (rolling-origin backtest, 19-month horizon)** | **WAPE 27.2%, bias −3.5%**; repeating last year's orders (seasonal naive) 38.3%, smoothing methods 51% |
+| **Business impact** | about 182k fewer units of forecast error a year than repeating last year's orders; 242 of 3,068 SKU-region pairs flagged for a planner, with 48k units at stake (a review priority, not avoidable loss) |
+| **Close to the limit** | a hindsight yardstick misses by 26.6%; on the same monthly-buyer rows the forecast misses by 27.0%. Knowing in advance how much each SKU would sell in each region would cut WAPE only from 27.2% to 24.2%. |
+| **Ranges** | P10/P50/P90 per row: held-out P10–P90 coverage 86.2% (nominal 80%, so slightly conservative) |
 | **Dashboard** | Streamlit, 14 pages: 5 required views, all 7 optional views, *What the data hides* (ten findings in four chapters) and a page walking one SKU in one region through the method |
 
 The seven provided competition CSVs are included byte-for-byte in `data/raw/` (they match the official SHA-256
@@ -149,7 +147,7 @@ demand*:
    EV adoption (EV parts +5.0 % per index point, ICE −1.1 %), learned regional holiday effects
    (LNY −0.79, Ramadan −0.32, NA July −0.19, EU August −0.46 log per month, +0.1 catch-up).
 4. **Level** per series: recency-weighted (half-life 12 months), one-off orders capped, re-estimated after
-   permanent breaks (e.g. Helios India second line). v2 adds a market-entry ramp for young MEA history.
+   permanent breaks (e.g. Helios India second line); a market-entry ramp for young MEA history.
 5. **Lifecycle & events**: learned launch ramp (35% of mature level in months 0–2, mature after ~9),
    learned EOL fade (constrained to fall towards EOL), zero after EOL; launches without history get the
    regional prior; customer events in the window (Orion NA retooling 2027-07/08) get a factor learned from
@@ -169,16 +167,16 @@ demand*:
   smoother and looked ahead).
 * **Scored against unconstrained demand** (requested units where a stockout is listed).
 * **WAPE** (Σ|y−ŷ| / Σy) and **bias** (Σ(ŷ−y) / Σy), by family, region and horizon in the dashboard.
-* **v2 tuning protocol:** five origins (2022-10, 2023-04, 2023-10, 2024-04, 2024-10), capped at 2025-10.
-  The 2025-10 origin was locked and scored once after tuning: v1 WAPE 25.78%, v2 25.80%. No accuracy gain
-  is claimed. Full experiment history: [v2 model log](reports/v2_model_log.md).
-* The ensemble weight was also chosen leave-one-origin-out: v1 WAPE 27.27%; v2 27.26% (v2 weights 0.15–0.35).
-* **Bias:** v1 −3.83%, v2 −3.48%. The early origins account for the under-forecast; the entry ramp
+* **Tuning protocol:** model changes were tuned on five origins (2022-10, 2023-04, 2023-10, 2024-04,
+  2024-10), scored only up to 2025-10. The 2025-10 origin was locked and scored once after tuning: WAPE
+  25.80%. Full experiment history: [model log](reports/v2_model_log.md).
+* The ensemble weight was also chosen leave-one-origin-out: WAPE 27.26% (weights 0.15–0.35).
+* **Bias:** −3.48%. The early origins account for the under-forecast; the market-entry ramp
   reduces MEA's 2022-origin bias from −34.5% to −31.3%. It corrects young-market history, with little
   effect on the mature market at the real forecast date.
-* **Intervals** are checked out of sample: fitted on the 2022–24 origins and scored on 2025; v1 coverage
-  86.0%, v2 86.2%. P10–P90 is nominally an 80% range, so this is slightly conservative.
-* **Pre-buying (v1 development, retained in v2)**, compared in tagged backtest experiments: the earlier model
+* **Intervals** are checked out of sample: fitted on the 2022–24 origins and scored on 2025; coverage
+  86.2%. P10–P90 is nominally an 80% range, so this is slightly conservative.
+* **Pre-buying**, compared in tagged backtest experiments: an earlier model
   scaled pre-buying with every price increase. That slope, fitted on 2–5 % increases, put January and
   February 2023 about 20 % too low in the structural model at the 2022 origin, and deepened later Januaries
   that had no swing. Pre-buying only from 6 % up gives the same WAPE (27.20 % against 27.19 %), a smaller
@@ -187,18 +185,18 @@ demand*:
   LightGBM keeps every increase as a feature: its trees learn that only the large one moved orders.
   December 2022 itself stays under-forecast by about 23 %: nothing before October 2022 showed pre-buying.
 
-| Model | v1 (submitted) WAPE | v2 WAPE |
-|---|---|---|
-| Ensemble (final) | **27.20%** | **27.18%** |
-| Structural alone | 27.42% | 27.36% |
-| Global LightGBM alone | 28.61% | 28.61% |
-| Seasonal naive | 38.25% | 38.25% |
-| TSB / SBA / Croston | 50.9 / 50.8 / 51.0% | 50.9 / 50.8 / 51.0% |
-| 12-month mean | 50.8% | 50.8% |
+| Model | Backtest WAPE |
+|---|---|
+| Ensemble (final) | **27.18%** |
+| Structural alone | 27.36% |
+| Global LightGBM alone | 28.61% |
+| Seasonal naive | 38.25% |
+| TSB / SBA / Croston | 50.9 / 50.8 / 51.0% |
+| 12-month mean | 50.8% |
 
 How close to the floor: a typical month is 23 % off its usual level at random (white noise, no carry-over
 to the next month). On monthly buyers, a hindsight yardstick (the median of the six months either side of
-each month) has a WAPE of 26.6%; on the same backtest rows v1 scores 27.1% and v2 27.0%. (The 27.2% above covers
+each month) has a WAPE of 26.6%; on the same backtest rows the forecast scores 27.0%. (The 27.2% above covers
 every series, zeros included, so it is not the like-for-like number.)
 
 **Things I tried that did not work (measured):** per-SKU trend lines (WAPE 36–37 %), SKU-pooled shrunk
@@ -242,7 +240,7 @@ The five required views are Executive overview, Data health, Demand explorer, An
 Forecast & accuracy; all seven optional views from the brief are there too, plus *What the data hides* and
 *How the forecast works*.
 
-* **What the data hides** combines the original and v2 findings into ten sections in four chapters:
+* **What the data hides** presents ten findings in four chapters:
   *Orders are not demand*, *Customers change suddenly*, *The calendar and the market*, *What is left*.
   Each gives what happens, why it matters, what to do, chart evidence and an *In the forecast* line.
 * **Executive overview** notes, computed for the current filter: what the data hides (lumpy ordering,
@@ -313,7 +311,7 @@ of `test.csv`, non-negative integers).
 
 ## 7. Use of AI tools
 
-This is a solo entry. I used AI coding assistants (Claude Code and, for v2, OpenAI Codex) as tools under my
+This is a solo entry. I used AI coding assistants (Claude Code and OpenAI Codex) as tools under my
 close supervision: I set every task, reviewed every change before keeping it, and made every final decision.
 
 **What I decided and did myself**

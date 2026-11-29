@@ -234,7 +234,7 @@ STORY_INPUTS = ("panel", "anomaly_register", "sku_master", "stockouts_clean", "b
 
 
 def story() -> dict:
-    """Evidence for the v2 findings on *What the data hides* (whole data set, no filters), computed by
+    """Evidence for the findings on *What the data hides* (whole data set, no filters), computed by
     celeris/analysis/customers.py and cached until a pipeline stage rewrites an input."""
     return _story(version(*STORY_INPUTS), window().last_actual)
 

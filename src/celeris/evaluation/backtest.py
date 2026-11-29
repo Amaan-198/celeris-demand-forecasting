@@ -9,7 +9,7 @@ cleaned order quantity. Missing rows are not scored.
 A model is anything implementing ``models.base.Forecaster``; ``make_model`` must return a fresh,
 unfitted instance (it is called once per origin).
 
-v2 protocol (``[backtest]`` in the settings): one origin is *locked* and scored only for the final
+Tuning protocol (``[backtest]`` in the settings): one origin is *locked* and scored only for the final
 result. Experiments run on the *tuning* origins, whose scored months stop at ``tune_truth_end`` (the
 locked origin), so no tuning decision ever sees a month of the locked origin's future.
 """

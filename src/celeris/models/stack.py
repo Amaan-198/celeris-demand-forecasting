@@ -1,4 +1,4 @@
-"""Stacked forecaster (v2): global LightGBM that corrects the structural forecast.
+"""Stacked forecaster: global LightGBM that corrects the structural forecast.
 
 The structural model and the plain global LightGBM make highly correlated errors (~0.93), so a fixed
 blend gains little. Here the trees do not forecast demand from scratch: they learn the ratio between
