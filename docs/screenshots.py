@@ -14,6 +14,7 @@ palette shifted the design colours (e.g. forecast blue turned grey-blue on pages
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
@@ -29,6 +30,7 @@ sys.path.insert(0, str(ROOT / "dashboard"))
 import menu  # noqa: E402
 
 WIDTH, SCALED = 1440, 1100
+BANNER_SCALE = 2  # device pixels per CSS pixel for the README banner: sharp when GitHub scales it down
 
 
 def settle(page) -> None:
@@ -46,6 +48,40 @@ def settle(page) -> None:
             break
         last = height
     time.sleep(1.5)
+
+
+def capture_banner(browser, url: str, out: Path) -> None:
+    """README banner: the executive overview's title and summary above its history-and-forecast chart,
+    captured at BANNER_SCALE and cropped to the chart's width (no filters or KPI cards)."""
+    page = browser.new_page(viewport={"width": WIDTH, "height": 1400}, device_scale_factor=BANNER_SCALE)
+    page.goto(url)
+    settle(page)
+    page.mouse.move(0, 0)  # keep the pointer off the chart, so no hover label or toolbar shows
+    time.sleep(1.0)
+    # the 3Y / 5Y / All buttons are controls, not content
+    page.evaluate("document.querySelectorAll('.rangeselector').forEach(e => e.style.display = 'none')")
+    title = page.locator(".hdr .title").first.bounding_box()
+    sub = page.locator(".hdr .sub").first.bounding_box()
+    chart = page.locator(".js-plotly-plot").first.bounding_box()
+    legend = page.locator(".js-plotly-plot .legend").first.bounding_box()
+    pad = 16
+    x, w = chart["x"] - pad, chart["width"] + 2 * pad
+    boxes = [  # (top, bottom): title and summary; then the chart from its legend down
+        (title["y"] - pad, sub["y"] + sub["height"] + pad),
+        (legend["y"] - 6, chart["y"] + chart["height"] + 4),
+    ]
+    parts = []
+    for top, bottom in boxes:
+        clip = {"x": x, "y": top, "width": w, "height": bottom - top}
+        parts.append(Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("RGB"))
+    page.close()
+    banner = Image.new("RGB", (parts[0].width, sum(im.height for im in parts)), parts[0].getpixel((0, 0)))
+    y = 0
+    for im in parts:
+        banner.paste(im, (0, y))
+        y += im.height
+    banner.save(out / "banner.png", optimize=True)
+    print(f"banner: {banner.width}x{banner.height}, {(out / 'banner.png').stat().st_size / 1024:.0f} KB")
 
 
 def main() -> None:
@@ -105,12 +141,12 @@ def main() -> None:
             scaled = min(SCALED, a.width)
             im = im.resize((scaled, round(im.height * scaled / a.width)), Image.LANCZOS)
             im.save(out / f"{f}.png", optimize=True)
-            if f == "executive":
-                im.crop((0, 0, im.width, min(im.height, 760))).save(out / "banner.png", optimize=True)
             raw.unlink()
             print(f"{f}: {(out / f'{f}.png').stat().st_size / 1024:.0f} KB")
             if a.audit:
                 audit[f] = layout_audit(page)
+        if "executive" in files:
+            capture_banner(browser, a.url, out)
         browser.close()
     if a.audit:
         (out / "layout-audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")

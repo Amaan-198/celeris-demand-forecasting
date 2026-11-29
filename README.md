@@ -1,6 +1,6 @@
 # Celeris demand forecasting and planning
 
-[![Celeris: orders are not demand; history and the planning forecast](docs/img/banner.png)](docs/dashboard_guide.md)
+<a href="docs/dashboard_guide.md"><img src="docs/img/banner.png" width="820" alt="Celeris executive overview: demand history and the 19-month forecast with its P10-P90 range"></a>
 
 **Dashboard:** Streamlit, runs locally ([Quick start](#1-quick-start))<br>
 **Docs:** [Dashboard guide](docs/dashboard_guide.md) · [Final forecast (submission.csv)](outputs/submissions/submission.csv)
