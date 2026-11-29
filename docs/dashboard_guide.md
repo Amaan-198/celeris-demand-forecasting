@@ -112,7 +112,7 @@ to the selection is left out rather than shown as zero.
   planner review list and the units at stake.
 
 Each row is one link to the page with the evidence: click anywhere on it, or Tab to it and press Enter.
-Hover tints the row, turns the figure blue and moves the arrow; filters are kept.
+Hover tints the row, turns the figure and the destination blue and moves the arrow; filters are kept.
 
 **Where the forecast volume is** (heading: the biggest mover against the last 12 months). Four small
 panels (family, region, channel, powertrain). Grey bars show average monthly forecast units; only the

@@ -70,9 +70,9 @@ def ev_shift(history: pd.DataFrame, forecast: pd.DataFrame, w: Window) -> Findin
     c = powertrain_change(history, forecast, w)
     if "EV" not in c:
         return None
-    ice = f" (ICE {c['ICE']:+.0%})" if "ICE" in c else ""
+    ice = f" (ICE {signed_pct(c['ICE'])})" if "ICE" in c else ""
     return Finding(
-        f"{c['EV']:+.0%} EV parts{ice}",
+        f"{signed_pct(c['EV'])} EV parts{ice}",
         "in monthly demand against the last 12 months; growth slows as EV adoption levels off.",
         "discoveries",
     )
@@ -93,6 +93,11 @@ def ordering_cycles(history: pd.DataFrame) -> Finding | None:
         "the forecast is made on the demand behind the orders, not on the orders.",
         "discoveries",
     )
+
+
+def signed_pct(x: float) -> str:
+    """Signed whole percent with a true minus sign (−6%, +16%), as the charts print it."""
+    return f"{x:+.0%}".replace("-", "−")
 
 
 NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six"]
@@ -185,7 +190,7 @@ def customer_events(forecast: pd.DataFrame, events: pd.DataFrame) -> Finding | N
     desc = events[events["Scope_Value"].astype(str).str.startswith(cust)]["Description"]
     what = desc.iloc[0] if len(desc) else f"customer event at {cust} ({region})"
     return Finding(
-        f"{change:+.0%} {cust.split()[0]}, {when}",
+        f"{signed_pct(change)} {cust.split()[0]}, {when}",
         f": {what[0].lower() + what[1:]}, about {units_text(lost_units)} fewer units across {len(during)} SKU-region "
         "pairs.",
         "exceptions",

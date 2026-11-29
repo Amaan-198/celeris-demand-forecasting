@@ -238,13 +238,16 @@ b, strong { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p { font-size: 0.8rem; color: %(ink2)s; }
-/* key findings as a numbered, ruled list; the whole row is one link */
+/* key findings as a numbered list with hairlines between rows only: the section rules above and below
+   are the list's frame, so no line doubles them. The whole row is one link. */
 [class*="st-key-notes-"] [class*="st-key-note-"] { width: calc(100%% + 16px); max-width: none; flex: 0 0 auto; }
-[class*="st-key-note-"] { padding: 11px 8px 10px 8px; margin-left: -8px;
+[class*="st-key-note-"] { padding: 11px 8px 11px 8px; margin-left: -8px;
                           position: relative; cursor: pointer; transition: background-color 150ms ease; }
 [class*="st-key-note-"]::before { content: ""; position: absolute; top: 0; left: 8px; right: 8px;
                                   border-top: 1px solid %(rule)s; }
-[class*="st-key-notes-"] { border-bottom: 1px solid %(rule)s; gap: 0; }
+[class*="st-key-notes-"] { gap: 0; }
+[class*="st-key-notes-"] > [data-testid="stLayoutWrapper"]:first-child [class*="st-key-note-"]::before {
+    display: none; }
 /* the page link's ::after stretches over the row (only the row is positioned), so the anchor stays the
    single focusable element and Enter / client-side navigation (filters persist) work as for any link */
 [class*="st-key-note-"] [data-testid="stElementContainer"] { position: static; }
@@ -265,15 +268,23 @@ div[data-testid="stMultiSelect"] label p, div[data-testid="stSelectbox"] label p
 [class*="st-key-note-"] [data-testid="stElementContainer"],
 [class*="st-key-note-"] [data-testid="stPageLink-NavLink"] { margin: 0; }
 [class*="st-key-note-"] .nnum { font-family: %(serif)s; font-weight: 600; color: %(ink2)s; font-size: 1rem;
-                                line-height: var(--nl); }
+                                line-height: var(--nl); font-variant-numeric: lining-nums tabular-nums; }
 [class*="st-key-note-"] .ntext { font-size: 0.94rem; color: %(ink2)s; line-height: var(--nl); text-wrap: pretty;
                                  margin: 0; }
 [class*="st-key-note-"] .ntext b { color: %(ink)s; font-weight: 600; }
+/* the destination sits flush with the row's right edge (Streamlit sizes the link to its text, so the
+   column's block aligns it), icon centred on the first line of the note */
+[class*="st-key-note-"] [data-testid="stColumn"]:last-child [data-testid="stVerticalBlock"] { align-items: flex-end; }
 [class*="st-key-note-"] [data-testid="stPageLink"] a { padding: 0 4px 0 0; min-height: 0; justify-content: flex-end;
-                                                       align-items: flex-start; }
+                                                       align-items: center; height: var(--nl); gap: 6px; }
+[class*="st-key-note-"] [data-testid="stPageLink"] a span[data-testid="stIconMaterial"] { color: %(ink2)s;
+                                                       font-size: 1rem; transition: color 150ms ease; }
 [class*="st-key-note-"] [data-testid="stPageLink"] a span { overflow: visible; }  /* room for the arrow nudge */
-[class*="st-key-note-"] [data-testid="stPageLink"] p { font-size: 0.84rem; color: %(blue)s; margin: 0;
-                                                       line-height: var(--nl); }
+[class*="st-key-note-"] [data-testid="stPageLink"] p { font-size: 0.84rem; color: %(ink2)s; margin: 0;
+                                                       line-height: var(--nl); transition: color 150ms ease; }
+/* quiet until the row is pointed at: the claim carries the row, the destination follows */
+[class*="st-key-note-"]:hover [data-testid="stPageLink"] p,
+[class*="st-key-note-"]:hover [data-testid="stPageLink"] a span[data-testid="stIconMaterial"] { color: %(blue)s; }
 /* contents block (What the data hides): chapters with their numbered findings */
 .toc { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 4px 40px;
        border-top: 2px solid %(ink)s; border-bottom: 1px solid %(rule)s; margin: 0.2rem 0 0.6rem 0;
