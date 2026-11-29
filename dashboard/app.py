@@ -44,3 +44,12 @@ if page.filters:
     D.filter_bar()
 nav.run()
 ui.next_link(page.file)
+
+# Hosted deployment: hand memory freed by this run back to the OS (glibc keeps it otherwise),
+# so the app stays well inside the host's memory limit when several people browse at once.
+try:
+    import ctypes
+
+    ctypes.CDLL("libc.so.6").malloc_trim(0)
+except OSError:
+    pass

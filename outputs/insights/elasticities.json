@@ -1,0 +1,890 @@
+{
+  "full": {
+    "Brake & Safety Systems": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 0,
+        "corr": 0.8555974895687881,
+        "slope": 0.016444314991628555
+      },
+      "EV_Adoption_Index": {
+        "lag": 1,
+        "corr": 0.057269311007018896,
+        "slope": 0.309901530804342
+      },
+      "Fuel_Price_Index": {
+        "lag": 6,
+        "corr": -0.3385966904251003,
+        "slope": -0.46041295653804926
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 0,
+        "corr": 0.552290488424413,
+        "slope": 1.4126841724141834
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 6,
+        "corr": -0.4441429541017157,
+        "slope": -2.2611200622972922
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.7040049622513258,
+        "slope": 1.6337576510297205
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 6,
+        "corr": -0.37471511264926927,
+        "slope": -0.5829343820228671
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 6,
+        "corr": 0.18528848184761534,
+        "slope": 0.16684811116495155
+      }
+    },
+    "Chassis & Structural": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.7968748164564579,
+        "slope": 0.01518603000380724
+      },
+      "EV_Adoption_Index": {
+        "lag": 5,
+        "corr": 0.04471106286501842,
+        "slope": 0.22112185068519327
+      },
+      "Fuel_Price_Index": {
+        "lag": 6,
+        "corr": -0.22954804007272747,
+        "slope": -0.3095238832380165
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.47454014242449394,
+        "slope": 1.2060028137848426
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.5043214583259605,
+        "slope": 2.8689692149174055
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.7167693491031866,
+        "slope": 1.6499817401575465
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 6,
+        "corr": -0.38896406612023926,
+        "slope": -0.6000448216669826
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 6,
+        "corr": 0.2410349032156689,
+        "slope": 0.21523284951885852
+      }
+    },
+    "Electrical Assemblies": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.751356843463738,
+        "slope": 0.014837659948127878
+      },
+      "EV_Adoption_Index": {
+        "lag": 4,
+        "corr": 0.09187051070769295,
+        "slope": 0.48873794697017237
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.324625530339875,
+        "slope": 0.5274419664699075
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.6805280267434328,
+        "slope": 1.7921996837610543
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.7647267444184941,
+        "slope": 4.509409957221978
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 1,
+        "corr": 0.8316638713902408,
+        "slope": 1.9830381054685675
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.3706536677212105,
+        "slope": 0.6957076252586074
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 1,
+        "corr": -0.12156857045427177,
+        "slope": -0.13261347089990214
+      }
+    },
+    "Hydraulic Systems": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.6151625093207859,
+        "slope": 0.01201807638209592
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.11875347220245695,
+        "slope": 0.650484181991379
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.45198760967881996,
+        "slope": 0.7281734923292084
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.8238706541345258,
+        "slope": 2.146472590748302
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.8076178535877262,
+        "slope": 4.722105411087337
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 1,
+        "corr": 0.9156359740656145,
+        "slope": 2.159891841463023
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.6051290363333596,
+        "slope": 1.1262188183014818
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 1,
+        "corr": -0.40723676728779523,
+        "slope": -0.43948013207094855
+      }
+    },
+    "Powertrain Components": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 3,
+        "corr": 0.7162176743187731,
+        "slope": 0.014231059037915167
+      },
+      "EV_Adoption_Index": {
+        "lag": 4,
+        "corr": 0.09532530213736042,
+        "slope": 0.5132290953074607
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.39695133968574425,
+        "slope": 0.6514932269066306
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 4,
+        "corr": 0.6021917463204726,
+        "slope": 1.4797891933846
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.793343471845828,
+        "slope": 4.725582138375354
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 1,
+        "corr": 0.8209766207997133,
+        "slope": 1.9783106835934634
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.4420323371999518,
+        "slope": 0.8380947620394983
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 1,
+        "corr": -0.18834813455270175,
+        "slope": -0.20763862200345276
+      }
+    },
+    "Precision Machined Parts": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.7646248863165903,
+        "slope": 0.01478954110078964
+      },
+      "EV_Adoption_Index": {
+        "lag": 5,
+        "corr": 0.1376571685379412,
+        "slope": 0.6725595714330822
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.3750608859123347,
+        "slope": 0.5975496885049993
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.7041470372607413,
+        "slope": 1.8163136187619087
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.7627855906906486,
+        "slope": 4.410584638563239
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.8544379835301598,
+        "slope": 1.9991965709331743
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.3982528726620741,
+        "slope": 0.732989271481489
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 1,
+        "corr": -0.1994471016321575,
+        "slope": -0.21309887855079201
+      }
+    },
+    "Thermal Management": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.7953457738248937,
+        "slope": 0.015651275739957594
+      },
+      "EV_Adoption_Index": {
+        "lag": 4,
+        "corr": 0.04631993693638697,
+        "slope": 0.24287003514932762
+      },
+      "Fuel_Price_Index": {
+        "lag": 6,
+        "corr": -0.4345443179200796,
+        "slope": -0.5932584081767384
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.680554092108929,
+        "slope": 1.785984263905084
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.5451612468371915,
+        "slope": 3.2089496098314205
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.8280736849387839,
+        "slope": 1.9723690386557482
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 6,
+        "corr": -0.3124213704005234,
+        "slope": -0.4879824397815775
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 6,
+        "corr": 0.19679056820816945,
+        "slope": 0.17791892671877851
+      }
+    }
+  },
+  "2019-2022": {
+    "Brake & Safety Systems": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 0,
+        "corr": 0.8933748517492619,
+        "slope": 0.0164610167378526
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.3822278861835969,
+        "slope": 13.857085629893911
+      },
+      "Fuel_Price_Index": {
+        "lag": 6,
+        "corr": -0.5826323827594151,
+        "slope": -0.9558839269851982
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 0,
+        "corr": 0.8026341783677289,
+        "slope": 2.2459086848404617
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 6,
+        "corr": -0.6033968115929552,
+        "slope": -3.1195549294623923
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.8549000700906221,
+        "slope": 1.9649370091622727
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 6,
+        "corr": -0.5480562180196559,
+        "slope": -1.2233875409907233
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 2,
+        "corr": -0.2805344561029835,
+        "slope": -0.4681038576028966
+      }
+    },
+    "Chassis & Structural": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.8411840952622888,
+        "slope": 0.015121367040592821
+      },
+      "EV_Adoption_Index": {
+        "lag": 2,
+        "corr": 0.4033566324122724,
+        "slope": 14.19376725716671
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.44148043671862747,
+        "slope": 0.8185288097531302
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.740808220664652,
+        "slope": 2.044524196742924
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.6458599171271318,
+        "slope": 3.842331613004027
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.8726323104310586,
+        "slope": 1.9451012356171486
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.47209063715980365,
+        "slope": 0.9486059338708441
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 2,
+        "corr": -0.2925576007408768,
+        "slope": -0.4740927192777436
+      }
+    },
+    "Electrical Assemblies": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.8187031736700888,
+        "slope": 0.015350875123342357
+      },
+      "EV_Adoption_Index": {
+        "lag": 2,
+        "corr": 0.5917812277525976,
+        "slope": 21.67041141883986
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.6391909923240634,
+        "slope": 1.2362965372340686
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.7584129788197786,
+        "slope": 2.1832269347780375
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.7894024809136193,
+        "slope": 4.899192438485569
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.9079416994499523,
+        "slope": 2.1112437811085156
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.5817378190718757,
+        "slope": 1.2194310480333133
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 3,
+        "corr": -0.4779749795196087,
+        "slope": -0.8701156672512083
+      }
+    },
+    "Hydraulic Systems": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.6982073977614367,
+        "slope": 0.013020794831817851
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.606683271341078,
+        "slope": 22.20686488041681
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.6418507415955005,
+        "slope": 1.2389523715607926
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.8371778906111399,
+        "slope": 2.396940532170751
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.8159861530792697,
+        "slope": 5.05402467729079
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.9605904882357787,
+        "slope": 2.229190892159543
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.7436802247141681,
+        "slope": 1.5557676639449496
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 2,
+        "corr": -0.6405253902468182,
+        "slope": -1.0712385806327316
+      }
+    },
+    "Powertrain Components": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 4,
+        "corr": 0.742171296550657,
+        "slope": 0.01396609745261634
+      },
+      "EV_Adoption_Index": {
+        "lag": 3,
+        "corr": 0.6137728102794564,
+        "slope": 23.594841531643407
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.6663412004929569,
+        "slope": 1.3532454885288343
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 4,
+        "corr": 0.7347496195479096,
+        "slope": 2.1359673977995075
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.8336787934701532,
+        "slope": 5.432661934168621
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 1,
+        "corr": 0.8803785562173374,
+        "slope": 2.1588452173884654
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 1,
+        "corr": 0.6272271039083399,
+        "slope": 1.4409738795429345
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 3,
+        "corr": -0.4965830377481292,
+        "slope": -0.956244230584772
+      }
+    },
+    "Precision Machined Parts": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.8112295683716578,
+        "slope": 0.015334144957299999
+      },
+      "EV_Adoption_Index": {
+        "lag": 1,
+        "corr": 0.5985642271126281,
+        "slope": 22.150733357332815
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": 0.6363640706149566,
+        "slope": 1.242199311569909
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.7821862543933328,
+        "slope": 2.2699298270080637
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.7954586440054118,
+        "slope": 4.982384543798407
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.9278756355502298,
+        "slope": 2.177528350653319
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.5902992610374118,
+        "slope": 1.2488084131652732
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 3,
+        "corr": -0.5126563927777003,
+        "slope": -0.9424757926346193
+      }
+    },
+    "Thermal Management": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.8434552387256424,
+        "slope": 0.016272997241649132
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.4309297140064777,
+        "slope": 16.275685754455683
+      },
+      "Fuel_Price_Index": {
+        "lag": 6,
+        "corr": -0.5350693217884533,
+        "slope": -0.9131081022764007
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.8455684748831651,
+        "slope": 2.504613706796211
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 0,
+        "corr": 0.6179807232555857,
+        "slope": 3.9494545659218945
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": 0.9253008579927997,
+        "slope": 2.215641890544121
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": 0.5515757453211241,
+        "slope": 1.190614843295138
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 2,
+        "corr": -0.409740257528219,
+        "slope": -0.7122126885664019
+      }
+    }
+  },
+  "2023-2026": {
+    "Brake & Safety Systems": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 2,
+        "corr": 0.7948998685664743,
+        "slope": 0.018076650041929352
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.48954416875943135,
+        "slope": 1.0865623603273904
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": -0.7768722682036519,
+        "slope": -0.9183947144390312
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 0,
+        "corr": -0.5141919234942325,
+        "slope": -0.7989247926421587
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 6,
+        "corr": 0.5374973806523966,
+        "slope": 2.527715018848088
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 0,
+        "corr": -0.5133238398163424,
+        "slope": -1.1674579360971977
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": -0.7388776257348605,
+        "slope": -0.9633739680588297
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 5,
+        "corr": 0.3684043193547878,
+        "slope": 0.24971760051486158
+      }
+    },
+    "Chassis & Structural": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 6,
+        "corr": 0.8733155649898036,
+        "slope": 0.012124333745600109
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.7305298133406466,
+        "slope": 1.4101969718381375
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": -0.6615034824964126,
+        "slope": -0.6801284630536383
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 6,
+        "corr": -0.4801731873779833,
+        "slope": -0.5967889089494751
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 6,
+        "corr": 0.319741067663214,
+        "slope": 1.307763572792049
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 6,
+        "corr": -0.4108652664487602,
+        "slope": -0.7650017813901769
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": -0.6635769417618239,
+        "slope": -0.7524761446146768
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 4,
+        "corr": 0.6955156750419472,
+        "slope": 0.4045384510176829
+      }
+    },
+    "Electrical Assemblies": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 2,
+        "corr": 0.18876925978116416,
+        "slope": 0.004989215651798286
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.49129536797579515,
+        "slope": 1.2673627036665969
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": -0.39216900591202714,
+        "slope": -0.5388259486929705
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 1,
+        "corr": 0.6326168638553896,
+        "slope": 1.11938598365787
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 1,
+        "corr": 0.8319567491882486,
+        "slope": 3.7357100559023606
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 3,
+        "corr": 0.706310621099318,
+        "slope": 1.7424145943026554
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 5,
+        "corr": 0.35326512332836973,
+        "slope": 0.4754756877856029
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 6,
+        "corr": 0.5725716669848769,
+        "slope": 0.4534290344686497
+      }
+    },
+    "Hydraulic Systems": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 6,
+        "corr": -0.37149070267729467,
+        "slope": -0.007289133114791452
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.1360365329732885,
+        "slope": 0.37114074788872903
+      },
+      "Fuel_Price_Index": {
+        "lag": 5,
+        "corr": 0.12382228490257319,
+        "slope": 0.1466543457099105
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 2,
+        "corr": 0.8787463203142191,
+        "slope": 1.6226116793211502
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 1,
+        "corr": 0.8270816934681259,
+        "slope": 3.927766404890526
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 4,
+        "corr": 0.8698044465752014,
+        "slope": 2.255517856018311
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 5,
+        "corr": 0.6039974183029175,
+        "slope": 0.8597802509435767
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 0,
+        "corr": -0.32754129179487684,
+        "slope": -0.2667119235828781
+      }
+    },
+    "Powertrain Components": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 2,
+        "corr": 0.5043370517185345,
+        "slope": 0.010149738902930618
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.40676718998185146,
+        "slope": 0.7989823028693234
+      },
+      "Fuel_Price_Index": {
+        "lag": 6,
+        "corr": 0.6238681863407118,
+        "slope": 0.49467392530001336
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 2,
+        "corr": 0.2869141766531744,
+        "slope": 0.3814268373249029
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 2,
+        "corr": 0.8158654208243097,
+        "slope": 2.9675382422153693
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 3,
+        "corr": 0.49159957134801363,
+        "slope": 0.923422070692893
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 6,
+        "corr": 0.3439921651154433,
+        "slope": 0.36641647863643817
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 5,
+        "corr": 0.47321060326232933,
+        "slope": 0.28386207761376586
+      }
+    },
+    "Precision Machined Parts": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 1,
+        "corr": 0.19404894459719904,
+        "slope": 0.004832978788479187
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.5191995000040731,
+        "slope": 1.1078182506337422
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": -0.38715027891008563,
+        "slope": -0.43997784533862166
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 2,
+        "corr": 0.6186396771782231,
+        "slope": 0.8933877952406867
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 2,
+        "corr": 0.8635897815955674,
+        "slope": 3.4121514397268484
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 5,
+        "corr": 0.6412644697666966,
+        "slope": 1.2945693361061588
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 6,
+        "corr": 0.32391284928065883,
+        "slope": 0.37479831295884874
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 6,
+        "corr": 0.5230301263532376,
+        "slope": 0.3425959101950509
+      }
+    },
+    "Thermal Management": {
+      "Auto_Production_YoY_Pct": {
+        "lag": 6,
+        "corr": 0.45898330040039154,
+        "slope": 0.004851542419095646
+      },
+      "EV_Adoption_Index": {
+        "lag": 0,
+        "corr": 0.8045980381371489,
+        "slope": 1.1825433468273376
+      },
+      "Fuel_Price_Index": {
+        "lag": 0,
+        "corr": -0.6612320616775315,
+        "slope": -0.5176175408738664
+      },
+      "ISM_Manufacturing_PMI": {
+        "lag": 0,
+        "corr": 0.31097900876706874,
+        "slope": 0.3199536343854615
+      },
+      "Industrial_Util_Rate_Pct": {
+        "lag": 2,
+        "corr": 0.5292650860945829,
+        "slope": 1.440449040709833
+      },
+      "New_Vehicle_Orders_Index": {
+        "lag": 4,
+        "corr": 0.2992018075425278,
+        "slope": 0.4179688103452897
+      },
+      "Raw_Material_Cost_Index": {
+        "lag": 0,
+        "corr": -0.5683652675258201,
+        "slope": -0.49071038220904234
+      },
+      "Vehicle_Inventory_Days": {
+        "lag": 6,
+        "corr": 0.8127743024721049,
+        "slope": 0.36671551385089235
+      }
+    }
+  }
+}
