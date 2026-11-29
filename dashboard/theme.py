@@ -1,8 +1,8 @@
 """Visual system: palette with one fixed job per colour, chart chrome, Plotly
 template, page CSS.
 
-Light theme on cream, serif headlines (Source Serif 4) and a sans body (Inter), modelled on Claude's own
-docs. Any one chart uses greys plus at most two of the role colours below (rule G4).
+Light theme on cream, serif headlines (Source Serif 4) and a sans body (Inter), in a documentation
+style. Any one chart uses greys plus at most two of the role colours below (rule G4).
 """
 
 from __future__ import annotations

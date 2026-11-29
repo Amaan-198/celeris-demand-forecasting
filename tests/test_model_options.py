@@ -1,4 +1,4 @@
-"""v2 model pieces: locked-origin protocol, market-entry ramp, SKU path pooling."""
+"""Model options: locked-origin protocol, market-entry ramp, SKU path pooling."""
 
 import numpy as np
 import pandas as pd
@@ -102,6 +102,6 @@ def test_sku_deviation_recency_and_shrinkage():
     assert 0 < shrunk < recent
 
 
-def test_v2_options_default_off():
+def test_model_options_default_off():
     p = S.Params()
     assert p.sku_half_life == 0.0 and p.sku_decay == 1.0 and p.sku_shrink == 0.0 and p.entry_ramp is False

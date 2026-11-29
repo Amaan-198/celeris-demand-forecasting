@@ -11,7 +11,7 @@ raw = "data/raw"                 # competition files (train.csv, test.csv, ...)
 [backtest]
 origins = ["2022-10", "2023-10", "2024-10", "2025-10"]   # October, like the real origin 2026-10 (final score)
 horizon = 19
-# v2 protocol: experiments (--tag / --models) score only the tuning origins, and only months up to the
+# Tuning protocol: experiments (--tag / --models) score only the tuning origins, and only months up to the
 # locked origin, so the locked origin's future (2025-11..2026-10) is never seen while tuning.
 locked_origin = "2025-10"
 tune_origins = ["2022-10", "2023-04", "2023-10", "2024-04", "2024-10"]
@@ -34,15 +34,15 @@ regional_season = false          # region x month seasonality (tested: worse)
 customer_events = true           # strikes / shutdowns (learned factor) and permanent level breaks
 break_min_months = 6             # months after a permanent break needed to re-estimate the level
 ramp_months = 12                 # learned launch ramp length (0 = off)
-entry_ramp = true                # v2: series also ramp up from their region's market entry (MEA opened 2022-01)
+entry_ramp = true                # series also ramp up from their region's market entry (MEA opened 2022-01)
 fade_months = 6                  # learned phase-out before end of life (0 = off)
 fade_monotone = true             # phase-out may only fall towards end of life (noise pooled)
 cold_start = true                # forecast series without history (new launches)
 cold_scale = 0.6                 # calibration of the cold-start prior (backtested)
-sku_half_life = 0.0              # v2 SKU path: recency of the SKU deviation pooled over regions (0 = off)
+sku_half_life = 0.0              # SKU path (option): recency of the SKU deviation pooled over regions (0 = off)
 sku_decay = 1.0                  # monthly persistence of the SKU deviation over the horizon (1 = no fading)
 sku_shrink = 0.0                 # credibility shrinkage of the SKU deviation (effective months; 0 = none)
-path_lambda = 0.0                # v2 joint fit: series offset x smooth SKU path (smoothness; 0 = off)
+path_lambda = 0.0                # joint fit (option): series offset x smooth SKU path (smoothness; 0 = off)
 path_iters = 6                   # alternating updates of the joint fit
 
 [drivers]                        # shared effects on latent demand (features/drivers.py)
@@ -76,7 +76,7 @@ bagging_fraction = 0.8
 bagging_freq = 1
 lambda_l2 = 1.0
 
-[stack]                          # v2: LightGBM correcting the structural forecast (models/stack.py)
+[stack]                          # option: LightGBM correcting the structural forecast (models/stack.py)
 stride = 3                       # months between training pseudo-origins (one structural fit each)
 first_origin = 24                # first pseudo-origin (months since 2019-01)
 min_targets = 3                  # pseudo-origins need at least this many months of targets

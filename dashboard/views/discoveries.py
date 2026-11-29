@@ -55,7 +55,7 @@ wape = {k: v["wape"] for k, v in metrics.items()}
 metrics_h = D.load("backtest_metrics")["horizon"]
 flat = min(wape.get(k, np.inf) for k in ("croston", "sba", "tsb", "flat_mean_12"))
 
-# v2
+# findings evidence (customers.py)
 pb = S["prebuy"]
 pb_spike = pb[pb["year"] == spike["year"]].set_index("channel")
 buyers = pb_spike[pb_spike["dec_vs_normal"] > 1.2].index.tolist()  # channels that pre-bought

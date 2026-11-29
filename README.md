@@ -169,7 +169,7 @@ demand*:
 * **WAPE** (Σ|y−ŷ| / Σy) and **bias** (Σ(ŷ−y) / Σy), by family, region and horizon in the dashboard.
 * **Tuning protocol:** model changes were tuned on five origins (2022-10, 2023-04, 2023-10, 2024-04,
   2024-10), scored only up to 2025-10. The 2025-10 origin was locked and scored once after tuning: WAPE
-  25.80%. Full experiment history: [model log](reports/v2_model_log.md).
+  25.80%. Full experiment history: [model log](reports/model_log.md).
 * The ensemble weight was also chosen leave-one-origin-out: WAPE 27.26% (weights 0.15–0.35).
 * **Bias:** −3.48%. The early origins account for the under-forecast; the market-entry ramp
   reduces MEA's 2022-origin bias from −34.5% to −31.3%. It corrects young-market history, with little
@@ -218,9 +218,8 @@ scenarios, not in the point forecast.
   festive months) still show in backtest errors by region and month. A region × month season was tested and
   gave no gain, so it was not adopted.
 * **Backordered units counted twice.** Where a backorder is shipped in a month absent from the stockout
-  file, that month's sales already include it: 13k units, 0.11% of reconstructed demand. Subtracting this
-  carry-over is a small correction for a later version; the current forecast and backtest use the same
-  truth definition throughout.
+  file, that month's sales already include it: 13k units, 0.11% of reconstructed demand. It is left in, so
+  the forecast and the backtest use the same truth definition throughout.
 * **Single-event findings.** Pre-buying (one large increase in seven winters), the strike and the capacity
   increase each rest on one event, and the 16 lost accounts all fall in one year. The dashboard marks each.
 

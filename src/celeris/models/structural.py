@@ -43,14 +43,14 @@ class Params:
     cold_scale: float = 0.6  # calibration of the cold-start level prior (backtested)
     ramp_months: int = 12  # launch ramp-up profile length (months since launch, 0 = off)
     entry_ramp: bool = False  # a series also ramps up from its region's market entry (events calendar)
-    # SKU path (v2): an SKU's demand drifts on a path shared by all its regions that persists for months
+    # SKU path (option, off): an SKU's demand drifts on a path shared by all its regions that persists for months
     # (autocorrelation ~0.5 at 1 month, ~0.2 at 12, ~0 by 18-24), while a series' own deviation from it
     # is close to white noise. The recent SKU deviation from the series levels is pooled over regions
     # and fades towards the long-run level by ``sku_decay`` per month ahead.
     sku_half_life: float = 0.0  # recency weighting of the pooled SKU deviation (months, 0 = SKU path off)
     sku_decay: float = 1.0  # monthly persistence of the SKU deviation in the forecast (1 = no fading)
     sku_shrink: float = 0.0  # credibility: deviation x W / (W + sku_shrink), W = recency-weighted months pooled
-    # Joint level x SKU path (v2): latent[s,t] = A[s] x P[sku](t) x drivers(t), fitted together over the
+    # Joint level x SKU path (option, off): latent[s,t] = A[s] x P[sku](t) x drivers(t), fitted together over the
     # window. A[s] is a fixed series offset (ratio estimator net of the path, weights ``half_life``), P a
     # smooth SKU path pooled over the SKU's regions (penalised first differences, ``path_lambda`` in
     # series-months). The forecast carries the path's end value, fading by ``sku_decay`` per month.

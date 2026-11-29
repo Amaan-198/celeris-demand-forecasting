@@ -1,4 +1,4 @@
-"""Evidence functions for the v2 findings (celeris/analysis/customers.py) on small synthetic panels."""
+"""Evidence functions for the findings (celeris/analysis/customers.py) on small synthetic panels."""
 
 import numpy as np
 import pandas as pd
